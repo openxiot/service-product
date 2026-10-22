@@ -36,7 +36,7 @@ public class PropertyService {
 
         PropertyDefinitionEntity entity = PropertyDefinitionMapper.toEntity(def);
         spec.properties.put(entity.code, entity);
-        spec.update();
+        repository.update(spec);
     }
 
     public void delete(PropertyType type, NamespacePermission permission) throws OxException {
@@ -53,7 +53,7 @@ public class PropertyService {
         }
 
         spec.properties.remove(type.name());
-        spec.update();
+        repository.update(spec);
     }
 
     public void update(PropertyDefinition<?> def, NamespacePermission permission) throws OxException {
@@ -71,7 +71,7 @@ public class PropertyService {
 
         PropertyDefinitionEntity entity = PropertyDefinitionMapper.toEntity(def);
         spec.properties.put(entity.code, entity);
-        spec.update();
+        repository.update(spec);
     }
 
     public PropertyDefinition<?> find(PropertyType type) {

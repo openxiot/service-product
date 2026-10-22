@@ -36,7 +36,7 @@ public class DeviceService {
 
         DeviceDefinitionEntity entity = DeviceDefinitionMapper.toEntity(def);
         spec.devices.put(entity.code, entity);
-        spec.update();
+        repository.update(spec);
     }
 
     public void delete(DeviceType type, NamespacePermission permission) throws OxException {
@@ -53,7 +53,7 @@ public class DeviceService {
         }
 
         spec.devices.remove(type.name());
-        spec.update();
+        repository.update(spec);
     }
 
     public void update(DeviceDefinition def, NamespacePermission permission) throws OxException {
@@ -71,7 +71,7 @@ public class DeviceService {
 
         DeviceDefinitionEntity entity = DeviceDefinitionMapper.toEntity(def);
         spec.devices.put(entity.code, entity);
-        spec.update();
+        repository.update(spec);
     }
 
     public DeviceDefinition find(DeviceType type) {

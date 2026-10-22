@@ -1,77 +1,83 @@
 package cc.openxiot.product.db.template;
 
-import io.quarkus.mongodb.panache.PanacheMongoRepository;
-import io.quarkus.mongodb.panache.PanacheQuery;
+import com.mongodb.client.MongoClient;
+import com.mongodb.client.MongoCollection;
+import com.mongodb.client.model.Filters;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
 
-import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 @ApplicationScoped
-public class TemplateRepository implements PanacheMongoRepository<TemplateEntity> {
-    // 自带所有 CRUD 方法：findById、persist、delete、listAll...
+public class TemplateRepository {
+
+    @Inject
+    MongoClient mongoClient;
+
+    private MongoCollection<TemplateEntity> collection() {
+        return mongoClient.getDatabase("product").getCollection("templates", TemplateEntity.class);
+    }
 
     public List<TemplateEntity> findByOrganization(String organization) {
-        return find("organization = ?1", organization).stream().toList();
+        return collection().find(Filters.eq("organization", organization)).into(new ArrayList<>());
     }
 
     public List<TemplateEntity> findByNamespace(String namespace) {
-        return find("ns = ?1", namespace).stream().toList();
+        return collection().find(Filters.eq("ns", namespace)).into(new ArrayList<>());
     }
 
     public List<TemplateSummaryEntity> getSummaryByOrganization(String organization) {
-        return find("organization = ?1", organization)
-                .project(TemplateSummaryEntity.class)
-                .list();
+        return collection()
+                .find(Filters.eq("organization", organization), TemplateSummaryEntity.class)
+                .into(new ArrayList<>());
     }
 
     public List<TemplateSummaryEntity> getSummaryByNamespace(String namespace) {
-        return find("ns = ?1", namespace)
-                .project(TemplateSummaryEntity.class)
-                .list();
+        return collection()
+                .find(Filters.eq("ns", namespace), TemplateSummaryEntity.class)
+                .into(new ArrayList<>());
     }
 
     public List<TemplateSummaryEntity> getAllSummary() {
-        return findAll()
-                .project(TemplateSummaryEntity.class)
-                .list();
+        return collection().find(TemplateSummaryEntity.class).into(new ArrayList<>());
     }
 
     public TemplateEntity findBy(String namespace, String organization, String model, int version) {
-        Map<String, Object> params = new HashMap<>();
-        StringBuilder query = new StringBuilder();
-
+        List<org.bson.conversions.Bson> fs = new ArrayList<>();
         if (namespace != null) {
-            query.append("ns = :namespace");
-            params.put("namespace", namespace);
+            fs.add(Filters.eq("ns", namespace));
         }
-
         if (organization != null) {
-            if (!query.isEmpty()) {
-                query.append(" and ");
-            }
-            query.append("organization = :organization");
-            params.put("organization", organization);
+            fs.add(Filters.eq("organization", organization));
         }
-
         if (model != null) {
-            if (!query.isEmpty()) {
-                query.append(" and ");
-            }
-            query.append("model = :model");
-            params.put("model", model);
+            fs.add(Filters.eq("model", model));
         }
+        fs.add(Filters.eq("version", version));
 
-        // version 是基本类型 int，不可能为 null，直接加入条件
-        if (!query.isEmpty()) {
-            query.append(" and ");
-        }
+        return collection().find(Filters.and(fs)).first();
+    }
 
-        query.append("version = :version");
-        params.put("version", version);
+    public long count() {
+        return collection().countDocuments();
+    }
 
-        PanacheQuery<TemplateEntity> panacheQuery = find(query.toString(), params);
-        return panacheQuery.firstResult();
+    public TemplateEntity findById(String type) {
+        return collection().find(Filters.eq("_id", type)).first();
+    }
+
+    public TemplateEntity insert(TemplateEntity entity) {
+        collection().insertOne(entity);
+        return entity;
+    }
+
+    public TemplateEntity update(TemplateEntity entity) {
+        collection().replaceOne(Filters.eq("_id", entity.type), entity);
+        return entity;
+    }
+
+    public void delete(TemplateEntity entity) {
+        collection().deleteOne(Filters.eq("_id", entity.type));
     }
 }

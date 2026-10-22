@@ -26,7 +26,7 @@ public class NamespaceService {
 
         SpecificationEntity entity = new SpecificationEntity();
         entity.namespace = NamespaceDefinitionMapper.toEntity(def);
-        entity.persist();
+        repository.insert(entity);
     }
 
     public void delete(String namespace, NamespacePermission permission) throws OxException {
@@ -65,7 +65,7 @@ public class NamespaceService {
             throw new IllegalArgumentException("namespace has units");
         }
 
-        spec.delete();
+        repository.delete(spec);
     }
 
     public void update(NamespaceDefinition def, NamespacePermission permission) throws OxException {
@@ -79,7 +79,7 @@ public class NamespaceService {
         spec.namespace.description = def.description();
         spec.namespace.visibility = def.visibility().toString();
 
-        spec.update();
+        repository.update(spec);
     }
 
     public NamespaceDefinition find(String namespace) {

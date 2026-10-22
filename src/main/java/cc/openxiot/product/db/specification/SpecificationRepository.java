@@ -1,18 +1,29 @@
 package cc.openxiot.product.db.specification;
 
-import io.quarkus.mongodb.panache.PanacheMongoRepository;
+import com.mongodb.client.MongoClient;
+import com.mongodb.client.MongoCollection;
+import com.mongodb.client.model.Filters;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import org.bson.types.ObjectId;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Optional;
 
 @ApplicationScoped
-public class SpecificationRepository implements PanacheMongoRepository<SpecificationEntity> {
-    // 自带所有 CRUD 方法：findById、persist、delete、listAll...
+public class SpecificationRepository {
+
+    @Inject
+    MongoClient mongoClient;
+
+    private MongoCollection<SpecificationEntity> collection() {
+        return mongoClient.getDatabase("product").getCollection("specifications", SpecificationEntity.class);
+    }
 
     public Optional<SpecificationEntity> findOptionalByNamespace(String namespace) {
-        return find("namespace.code = ?1", namespace).firstResultOptional();
+        return Optional.ofNullable(collection().find(Filters.eq("namespace.code", namespace)).first());
     }
 
     public SpecificationEntity findByNamespace(String namespace) {
@@ -51,6 +62,35 @@ public class SpecificationRepository implements PanacheMongoRepository<Specifica
     }
 
     public List<SpecificationEntity> findByOrganization(String organization) {
-        return find("namespace.organization = ?1", organization).stream().toList();
+        return collection().find(Filters.eq("namespace.organization", organization)).into(new ArrayList<>());
+    }
+
+    public List<SpecificationEntity> listAll() {
+        return collection().find().into(new ArrayList<>());
+    }
+
+    public long count() {
+        return collection().countDocuments();
+    }
+
+    public SpecificationEntity findById(ObjectId id) {
+        return collection().find(Filters.eq("_id", id)).first();
+    }
+
+    public SpecificationEntity insert(SpecificationEntity entity) {
+        if (entity.id == null) {
+            entity.id = new ObjectId();
+        }
+        collection().insertOne(entity);
+        return entity;
+    }
+
+    public SpecificationEntity update(SpecificationEntity entity) {
+        collection().replaceOne(Filters.eq("_id", entity.id), entity);
+        return entity;
+    }
+
+    public void delete(SpecificationEntity entity) {
+        collection().deleteOne(Filters.eq("_id", entity.id));
     }
 }

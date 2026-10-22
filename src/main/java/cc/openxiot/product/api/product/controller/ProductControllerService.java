@@ -44,6 +44,7 @@ public class ProductControllerService {
         ProductEntity product = findProduct(instance);
 
         product.deleteController(instance.toString(), category, versionCode);
+        repository.update(product);
     }
 
     public void update(ProductController controller) {
@@ -76,6 +77,7 @@ public class ProductControllerService {
         ProductEntity product = findProduct(instance);
 
         product.updateControllerLifecycle(instance.toString(), category, versionCode, lifecycle, updater);
+        repository.update(product);
     }
 
     public ProductController findOne(Urn instance, String category, int versionCode) {

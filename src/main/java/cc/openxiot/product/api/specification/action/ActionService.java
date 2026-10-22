@@ -36,7 +36,7 @@ public class ActionService {
 
         ActionDefinitionEntity entity = ActionDefinitionMapper.toEntity(def);
         spec.actions.put(entity.code, entity);
-        spec.update();
+        repository.update(spec);
     }
 
     public void delete(ActionType type, NamespacePermission permission) throws OxException {
@@ -53,7 +53,7 @@ public class ActionService {
         }
 
         spec.actions.remove(type.name());
-        spec.update();
+        repository.update(spec);
     }
 
     public void update(ActionDefinition def, NamespacePermission permission) throws OxException {
@@ -71,7 +71,7 @@ public class ActionService {
 
         ActionDefinitionEntity entity = ActionDefinitionMapper.toEntity(def);
         spec.actions.put(entity.code, entity);
-        spec.update();
+        repository.update(spec);
     }
 
     public ActionDefinition find(ActionType type) {

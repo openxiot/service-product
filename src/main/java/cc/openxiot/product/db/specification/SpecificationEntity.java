@@ -11,17 +11,20 @@ import cc.openxiot.product.db.specification.unit.UnitDefinitionEntity;
 import cn.geekcity.xiot.spec.definition.urn.ActionType;
 import cn.geekcity.xiot.spec.definition.urn.EventType;
 import cn.geekcity.xiot.spec.definition.urn.PropertyType;
-import io.quarkus.mongodb.panache.PanacheMongoEntity;
-import io.quarkus.mongodb.panache.common.MongoEntity;
 import io.quarkus.runtime.annotations.RegisterForReflection;
+import org.bson.codecs.pojo.annotations.BsonId;
+import org.eclipse.microprofile.openapi.annotations.media.Schema;
 import org.bson.codecs.pojo.annotations.BsonDiscriminator;
 
 import java.util.Map;
 
-@MongoEntity(database = "product", collection = "specifications")
 @BsonDiscriminator
 @RegisterForReflection
-public class SpecificationEntity extends PanacheMongoEntity {
+public class SpecificationEntity {
+
+    @BsonId
+    @Schema(description = "主键（MongoDB ObjectId）", required = false)
+    public org.bson.types.ObjectId id;
 
     public NamespaceDefinitionEntity namespace;
 

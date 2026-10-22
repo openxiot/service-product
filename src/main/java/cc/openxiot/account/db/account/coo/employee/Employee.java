@@ -1,16 +1,15 @@
 package cc.openxiot.account.db.account.coo.employee;
 
-import io.quarkus.mongodb.panache.PanacheMongoEntity;
-import io.quarkus.mongodb.panache.common.MongoEntity;
 import io.quarkus.runtime.annotations.RegisterForReflection;
-import org.bson.Document;
+import org.bson.codecs.pojo.annotations.BsonId;
 import org.bson.codecs.pojo.annotations.BsonProperty;
+import org.bson.types.ObjectId;
 
-import java.util.List;
-
-@MongoEntity(database = "account", collection = "account-employees")
 @RegisterForReflection
-public class Employee extends PanacheMongoEntity {
+public class Employee {
+
+    @BsonId
+    public ObjectId id;
 
     @BsonProperty("avatar")
     public String avatar;
@@ -26,16 +25,4 @@ public class Employee extends PanacheMongoEntity {
 
     @BsonProperty("platformAccountId")
     public String platformAccountId;
-
-    public static List<Employee> findByPlatform(String platformId) {
-        Document query = new Document().append("platformId", platformId);
-        return Employee.list(query);
-    }
-
-    public static Employee findByPlatform(String platformId, String platformAccountId) {
-        Document query = new Document()
-                .append("platformId", platformId)
-                .append("platformAccountId", platformAccountId);
-        return Employee.find(query).firstResult();
-    }
 }

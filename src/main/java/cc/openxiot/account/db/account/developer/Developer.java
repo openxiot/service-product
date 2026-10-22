@@ -1,18 +1,12 @@
 package cc.openxiot.account.db.account.developer;
 
-import io.quarkus.mongodb.panache.PanacheMongoEntityBase;
-import io.quarkus.mongodb.panache.common.MongoEntity;
 import io.quarkus.runtime.annotations.RegisterForReflection;
-import org.bson.Document;
 import org.bson.codecs.pojo.annotations.BsonId;
 import org.bson.codecs.pojo.annotations.BsonProperty;
 import org.bson.types.ObjectId;
 
-import java.util.List;
-
-@MongoEntity(database = "account", collection = "account-developers")
 @RegisterForReflection
-public class Developer extends PanacheMongoEntityBase {
+public class Developer {
 
     @BsonId
     public ObjectId id;
@@ -34,16 +28,4 @@ public class Developer extends PanacheMongoEntityBase {
 
     @BsonProperty("platformAccountId")
     public String platformAccountId;
-
-    public static List<Developer> findByPlatform(String platformId) {
-        Document query = new Document().append("platformId", platformId);
-        return Developer.list(query);
-    }
-
-    public static Developer findByPlatform(String platformId, String platformAccountId) {
-        Document query = new Document()
-                .append("platformId", platformId)
-                .append("platformAccountId", platformAccountId);
-        return Developer.find(query).firstResult();
-    }
 }

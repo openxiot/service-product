@@ -36,7 +36,7 @@ public class EventService {
 
         EventDefinitionEntity entity = EventDefinitionMapper.toEntity(def);
         spec.events.put(entity.code, entity);
-        spec.update();
+        repository.update(spec);
     }
 
     public void delete(EventType type, NamespacePermission permission) throws OxException {
@@ -53,7 +53,7 @@ public class EventService {
         }
 
         spec.events.remove(type.name());
-        spec.update();
+        repository.update(spec);
     }
 
     public void update(EventDefinition def, NamespacePermission permission) throws OxException {
@@ -71,7 +71,7 @@ public class EventService {
 
         EventDefinitionEntity entity = EventDefinitionMapper.toEntity(def);
         spec.events.put(entity.code, entity);
-        spec.update();
+        repository.update(spec);
     }
 
     public EventDefinition find(EventType type) {

@@ -1,7 +1,8 @@
 package cc.openxiot.common.resource;
 
 import cc.openxiot.account.db.account.developer.Developer;
-import cc.openxiot.account.db.developer.organization.DeveloperOrganization;
+import cc.openxiot.account.db.account.developer.DeveloperRepository;
+import cc.openxiot.account.db.developer.organization.DeveloperOrganizationRepository;
 import cc.openxiot.account.db.developer.organization.member.MemberRole;
 import cc.openxiot.common.exception.OxException;
 import cc.openxiot.common.role.OxRole;
@@ -16,6 +17,12 @@ public abstract class AbstractResource {
 
     @Inject
     SecurityIdentity securityIdentity;
+
+    @Inject
+    DeveloperOrganizationRepository developerOrganizationRepository;
+
+    @Inject
+    DeveloperRepository developerRepository;
 
     protected String getAccountId() {
         return securityIdentity.getPrincipal().getName();
@@ -38,7 +45,7 @@ public abstract class AbstractResource {
                 break;
             default:
                 if (hasRole(OxRole.DEVELOPER)) {
-                    DeveloperOrganization.check(organizationId, getAccountId(), MemberRole.ADMIN);
+                    developerOrganizationRepository.check(organizationId, getAccountId(), MemberRole.ADMIN);
                 }
                 break;
         }
@@ -65,9 +72,9 @@ public abstract class AbstractResource {
             throw new OxException("account not developer");
         }
 
-        DeveloperOrganization.check(organizationId, getAccountId(), minRole);
+        developerOrganizationRepository.check(organizationId, getAccountId(), minRole);
 
-        Developer developer = Developer.findById(new ObjectId(getAccountId()));
+        Developer developer = developerRepository.findById(new ObjectId(getAccountId()));
         if (developer == null) {
             throw new OxException("developer not found!");
         }

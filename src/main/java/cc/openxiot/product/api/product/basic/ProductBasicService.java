@@ -27,7 +27,7 @@ public class ProductBasicService {
         }
 
         var entity = ProductBasicMapper.toEntity(product);
-        repository.persist(entity);
+        repository.insert(entity);
         product.id(entity.id.toString());
     }
 
@@ -55,7 +55,7 @@ public class ProductBasicService {
 //            throw new IllegalArgumentException("product has instances");
 //        }
 
-        repository.deleteById(new ObjectId(id));
+        repository.delete(new ObjectId(id));
     }
 
     public void update(ProductBasic product) {

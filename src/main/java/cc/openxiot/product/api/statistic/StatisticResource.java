@@ -1,6 +1,6 @@
 package cc.openxiot.product.api.statistic;
 
-import cc.openxiot.account.db.developer.organization.DeveloperOrganization;
+import cc.openxiot.account.db.developer.organization.DeveloperOrganizationRepository;
 import cc.openxiot.product.db.product.ProductRepository;
 import cc.openxiot.product.db.specification.SpecificationRepository;
 import cc.openxiot.product.db.template.TemplateRepository;
@@ -44,6 +44,9 @@ public class StatisticResource {
     @Inject
     TemplatePrepared templatePrepared;
 
+    @Inject
+    DeveloperOrganizationRepository developerOrganizationRepository;
+
     @GET
     @Path("/")
     public Response get() {
@@ -53,7 +56,7 @@ public class StatisticResource {
             long products = product.count();
             long specifications = specification.count() + specificationPrepared.count();
             long templates = template.count() + templatePrepared.count();
-            long organizations = DeveloperOrganization.count();
+            long organizations = developerOrganizationRepository.count();
 
             JsonObject o = new JsonObject();
             o.put("products", products);

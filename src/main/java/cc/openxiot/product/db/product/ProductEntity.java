@@ -8,18 +8,18 @@ import cn.geekcity.xiot.spec.by.Updater;
 import cn.geekcity.xiot.spec.codec.vertx.instance.DeviceInstanceCodec;
 import cn.geekcity.xiot.spec.instance.DeviceInstance;
 import cn.geekcity.xiot.spec.lifecycle.Lifecycle;
-import io.quarkus.mongodb.panache.PanacheMongoEntity;
-import io.quarkus.mongodb.panache.common.MongoEntity;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 import io.vertx.core.json.JsonObject;
-import org.bson.codecs.pojo.annotations.BsonDiscriminator;
+import org.bson.codecs.pojo.annotations.BsonId;
+import org.bson.types.ObjectId;
 
 import java.util.List;
 
-@MongoEntity(database = "product", collection = "products")
-@BsonDiscriminator
 @RegisterForReflection
-public class ProductEntity extends PanacheMongoEntity {
+public class ProductEntity {
+
+    @BsonId
+    public ObjectId id;
 
     public ProductBasicEntity basic;
 
@@ -44,6 +44,7 @@ public class ProductEntity extends PanacheMongoEntity {
         return null;
     }
 
+    /** 移除指定版本实例（仅改内存；持久化由调用方经 repository 完成）。 */
     public void deleteInstance(int version) {
         ProductInstanceEntity found = findInstance(version);
         if (found == null) {
@@ -61,10 +62,9 @@ public class ProductEntity extends PanacheMongoEntity {
         }
 
         instances.removeIf(entity -> entity.version == version);
-
-        update();
     }
 
+    /** 更新实例生命周期（仅改内存；持久化由调用方经 repository 完成）。 */
     public void updateInstanceLifecycle(int version, Lifecycle lifecycle, Updater updater) {
         ProductInstanceEntity found = findInstance(version);
         if (found == null) {
@@ -78,8 +78,6 @@ public class ProductEntity extends PanacheMongoEntity {
         instance.lifecycle(lifecycle);
 
         found.content = DeviceInstanceCodec.encode(instance).toString();
-
-        update();
     }
 
     public ProductControllerEntity findController(String instance, String category, int versionCode) {
@@ -96,6 +94,7 @@ public class ProductEntity extends PanacheMongoEntity {
         return null;
     }
 
+    /** 移除指定控制页（仅改内存；持久化由调用方经 repository 完成）。 */
     public void deleteController(String instance, String category, int versionCode) {
         ProductControllerEntity found = findController(instance, category, versionCode);
         if (found == null) {
@@ -105,10 +104,9 @@ public class ProductEntity extends PanacheMongoEntity {
         checkControllerEditable(found);
 
         controllers.removeIf(entity -> entity.matches(instance, category, versionCode));
-
-        update();
     }
 
+    /** 更新控制页生命周期（仅改内存；持久化由调用方经 repository 完成）。 */
     public void updateControllerLifecycle(String instance, String category, int versionCode, Lifecycle lifecycle, Updater updater) {
         ProductControllerEntity found = findController(instance, category, versionCode);
         if (found == null) {
@@ -117,8 +115,6 @@ public class ProductEntity extends PanacheMongoEntity {
 
         found.lifecycle = lifecycle.toString();
         found.updater = PersonConvertor.of(updater);
-
-        update();
     }
 
     // 已上线/已提审的控制页不允许改动

@@ -35,7 +35,7 @@ public class ServiceService {
 
         ServiceDefinitionEntity entity = ServiceDefinitionMapper.toEntity(def);
         spec.services.put(entity.code, entity);
-        spec.update();
+        repository.update(spec);
     }
 
     public void delete(ServiceType type, NamespacePermission permission) throws OxException {
@@ -52,7 +52,7 @@ public class ServiceService {
         }
 
         spec.services.remove(type.name());
-        spec.update();
+        repository.update(spec);
     }
 
     public void update(ServiceDefinition def, NamespacePermission permission) throws OxException {
@@ -70,7 +70,7 @@ public class ServiceService {
 
         ServiceDefinitionEntity entity = ServiceDefinitionMapper.toEntity(def);
         spec.services.put(entity.code, entity);
-        spec.update();
+        repository.update(spec);
     }
 
     public ServiceDefinition find(ServiceType type) {

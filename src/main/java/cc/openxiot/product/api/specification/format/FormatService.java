@@ -42,7 +42,7 @@ public class FormatService {
 
         FormatDefinitionEntity entity = FormatDefinitionMapper.toEntity(def);
         spec.formats.put(entity.code, entity);
-        spec.update();
+        repository.update(spec);
     }
 
     public void delete(FormatType type, NamespacePermission permission) throws OxException {
@@ -59,7 +59,7 @@ public class FormatService {
         }
 
         spec.formats.remove(type.name());
-        spec.update();
+        repository.update(spec);
     }
 
     public void update(FormatDefinition def, NamespacePermission permission) throws OxException {
@@ -77,7 +77,7 @@ public class FormatService {
 
         FormatDefinitionEntity entity = FormatDefinitionMapper.toEntity(def);
         spec.formats.put(entity.code, entity);
-        spec.update();
+        repository.update(spec);
     }
 
     public FormatDefinition find(FormatType type) {

@@ -65,7 +65,7 @@ public class ProductInstanceService {
 
         product.instances.add(entity);
 
-        product.update();
+        repository.update(product);
     }
 
     public void delete(String productId, int version) {
@@ -75,6 +75,7 @@ public class ProductInstanceService {
         }
 
         product.deleteInstance(version);
+        repository.update(product);
     }
 
     public void deleteByType(Urn urn) {
@@ -84,6 +85,7 @@ public class ProductInstanceService {
         }
 
         product.deleteInstance(urn.version());
+        repository.update(product);
     }
 
     public void update(String productId, int version, Lifecycle lifecycle, Updater updater) throws IllegalArgumentException {
@@ -93,6 +95,7 @@ public class ProductInstanceService {
         }
 
         product.updateInstanceLifecycle(version, lifecycle, updater);
+        repository.update(product);
     }
 
     public void update(Urn type, Lifecycle lifecycle, Updater updater) throws IllegalArgumentException {
@@ -102,6 +105,7 @@ public class ProductInstanceService {
         }
 
         product.updateInstanceLifecycle(type.version(), lifecycle, updater);
+        repository.update(product);
     }
 
     public void update(DeviceInstance instance, Updater updater) throws IllegalArgumentException {
@@ -180,7 +184,7 @@ public class ProductInstanceService {
     public List<ProductInstance> findAll() {
         List<ProductInstance> all = new ArrayList<>();
 
-        var products = repository.findAll().stream().toList();
+        var products = repository.listAll().stream().toList();
         for (ProductEntity product : products) {
             all.addAll(getInstances(product));
         }

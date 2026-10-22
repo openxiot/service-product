@@ -41,7 +41,7 @@ public class TemplateService {
         }
 
         TemplateEntity entity = TemplateMapper.toEntity(device);
-        template.persist(entity);
+        template.insert(entity);
         // persist 后 entity 自动获取 ID 并写入 MongoDB
     }
 
@@ -58,7 +58,7 @@ public class TemplateService {
             throw new IllegalArgumentException("template not found!");
         }
 
-        found.delete();
+        template.delete(found);
     }
 
     public void update(DeviceTemplate device, NamespacePermission permission) throws OxException {
@@ -77,7 +77,7 @@ public class TemplateService {
         found.content = DeviceTemplateCodec.encode(device).toString();
         found.lifecycle = device.lifecycle().toString();
         found.description = device.description();
-        found.update();
+        template.update(found);
     }
 
     public DeviceTemplate find(DeviceType type) {

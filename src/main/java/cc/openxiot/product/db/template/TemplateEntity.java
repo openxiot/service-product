@@ -1,7 +1,5 @@
 package cc.openxiot.product.db.template;
 
-import io.quarkus.mongodb.panache.PanacheMongoEntityBase;
-import io.quarkus.mongodb.panache.common.MongoEntity;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 import org.bson.codecs.pojo.annotations.BsonDiscriminator;
 import org.bson.codecs.pojo.annotations.BsonId;
@@ -9,11 +7,10 @@ import org.eclipse.microprofile.openapi.annotations.media.Schema;
 
 import java.util.Map;
 
-@MongoEntity(database = "product", collection = "templates")
 @BsonDiscriminator
 @RegisterForReflection
 @Schema(description = "模板")
-public class TemplateEntity extends PanacheMongoEntityBase {
+public class TemplateEntity {
 
     @BsonId
     @Schema(description = "模板ID（DeviceType）", required = true)

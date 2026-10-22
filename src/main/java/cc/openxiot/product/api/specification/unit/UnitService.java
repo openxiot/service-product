@@ -36,7 +36,7 @@ public class UnitService {
 
         UnitDefinitionEntity entity = UnitDefinitionMapper.toEntity(def);
         spec.units.put(entity.code, entity);
-        spec.update();
+        repository.update(spec);
     }
 
     public void delete(UnitType type, NamespacePermission permission) throws OxException {
@@ -53,7 +53,7 @@ public class UnitService {
         }
 
         spec.units.remove(type.name());
-        spec.update();
+        repository.update(spec);
     }
 
     public void update(UnitDefinition def, NamespacePermission permission) throws OxException {
@@ -71,7 +71,7 @@ public class UnitService {
 
         UnitDefinitionEntity entity = UnitDefinitionMapper.toEntity(def);
         spec.units.put(entity.code, entity);
-        spec.update();
+        repository.update(spec);
     }
 
     public UnitDefinition find(UnitType type) {

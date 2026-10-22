@@ -1,6 +1,6 @@
 package cc.openxiot.product.api.product.basic;
 
-import cc.openxiot.account.db.history.History;
+import cc.openxiot.account.db.history.HistoryRepository;
 import cc.openxiot.common.resource.AbstractResource;
 import cc.openxiot.common.exception.OxException;
 import cc.openxiot.common.response.OxResponse;
@@ -60,7 +60,7 @@ public class ProductBasicResource extends AbstractResource {
 
             JsonObject object = ProductBasicCodec.encode(basic);
 
-            History.addDeveloper(basic.organization(), creator.id(), "ADD", "ProductBasic", object.toString());
+            historyRepository.addDeveloper(basic.organization(), creator.id(), "ADD", "ProductBasic", object.toString());
 
             return OxResponse.ok(object);
         } catch (OxException | IllegalArgumentException e) {
@@ -87,7 +87,7 @@ public class ProductBasicResource extends AbstractResource {
 
             service.delete(productId);
 
-            History.addDeveloper(organizationId, getAccountId(), "DELETE", "ProductBasic", ProductBasicCodec.encode(basic).toString());
+            historyRepository.addDeveloper(organizationId, getAccountId(), "DELETE", "ProductBasic", ProductBasicCodec.encode(basic).toString());
 
             return OxResponse.ok();
         } catch (OxException | IllegalArgumentException e) {
@@ -111,7 +111,7 @@ public class ProductBasicResource extends AbstractResource {
 
             service.update(basic);
 
-            History.addDeveloper(basic.organization(), getAccountId(), "UPDATE", "Item", item.toString());
+            historyRepository.addDeveloper(basic.organization(), getAccountId(), "UPDATE", "Item", item.toString());
 
             return OxResponse.ok();
         } catch (OxException | IllegalArgumentException e) {
@@ -144,6 +144,9 @@ public class ProductBasicResource extends AbstractResource {
             return OxResponse.error(e);
         }
     }
+
+    @Inject
+    HistoryRepository historyRepository;
 
     @GET
     @Path("/one")

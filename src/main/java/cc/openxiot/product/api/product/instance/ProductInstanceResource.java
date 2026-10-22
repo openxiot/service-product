@@ -1,6 +1,6 @@
 package cc.openxiot.product.api.product.instance;
 
-import cc.openxiot.account.db.history.History;
+import cc.openxiot.account.db.history.HistoryRepository;
 import cc.openxiot.common.resource.AbstractResource;
 import cc.openxiot.common.exception.OxException;
 import cc.openxiot.common.response.OxResponse;
@@ -58,7 +58,7 @@ public class ProductInstanceResource extends AbstractResource {
 
             service.add(instance, creator);
 
-            History.addDeveloper(instance.type().organization(), creator.id(), "ADD", "ProductInstance", object.toString());
+            historyRepository.addDeveloper(instance.type().organization(), creator.id(), "ADD", "ProductInstance", object.toString());
 
             return OxResponse.ok();
         } catch (OxException | IllegalArgumentException e) {
@@ -81,7 +81,7 @@ public class ProductInstanceResource extends AbstractResource {
 
             service.deleteByType(urn);
 
-            History.addDeveloper(urn.organization(), getAccountId(), "DELETE", "ProductInstance", type);
+            historyRepository.addDeveloper(urn.organization(), getAccountId(), "DELETE", "ProductInstance", type);
 
             return OxResponse.ok();
         } catch (OxException | IllegalArgumentException e) {
@@ -101,7 +101,7 @@ public class ProductInstanceResource extends AbstractResource {
 
             service.update(instance, updater);
 
-            History.addDeveloper(instance.type().organization(), updater.id(), "UPDATE", "ProductInstance", object.toString());
+            historyRepository.addDeveloper(instance.type().organization(), updater.id(), "UPDATE", "ProductInstance", object.toString());
 
             return OxResponse.ok();
         } catch (OxException | IllegalArgumentException e) {
@@ -127,13 +127,16 @@ public class ProductInstanceResource extends AbstractResource {
             service.update(urn, Lifecycle.of(lifecycle), updater);
 
             JsonObject o = new JsonObject().put("type", type).put("lifecycle", lifecycle);
-            History.addDeveloper(urn.organization(), updater.id(), "UPDATE", "ProductInstance.Lifecycle", o.encode());
+            historyRepository.addDeveloper(urn.organization(), updater.id(), "UPDATE", "ProductInstance.Lifecycle", o.encode());
 
             return OxResponse.ok();
         } catch (OxException | IllegalArgumentException e) {
             return OxResponse.error(e);
         }
     }
+
+    @Inject
+    HistoryRepository historyRepository;
 
     @GET
     @Path("/one/{type}")
