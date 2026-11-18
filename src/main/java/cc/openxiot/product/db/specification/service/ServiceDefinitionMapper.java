@@ -59,12 +59,12 @@ public class ServiceDefinitionMapper {
                 new ServiceDefinition(
                         type,
                         entity.description,
-                        optionalProperties,
                         requiredProperties,
-                        optionalActions,
+                        optionalProperties,
                         requiredActions,
-                        optionalEvents,
-                        requiredEvents
+                        optionalActions,
+                        requiredEvents,
+                        optionalEvents
                 );
 
         def.lifecycle(entity.lifecycle);
