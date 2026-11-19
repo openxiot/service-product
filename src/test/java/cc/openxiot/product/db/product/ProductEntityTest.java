@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import cc.openxiot.product.db.product.controller.ProductControllerEntity;
 import cc.openxiot.product.db.product.controller.ProductControllerVersion;
+import cc.openxiot.product.db.product.firmware.ProductFirmwareEntity;
+import cc.openxiot.product.db.product.firmware.ProductFirmwareInstanceEntity;
+import cc.openxiot.product.db.product.firmware.ProductFirmwareVersion;
 import cc.openxiot.product.db.product.instance.ProductInstanceEntity;
 import java.util.ArrayList;
 import java.util.List;
@@ -170,6 +173,133 @@ class ProductEntityTest {
 
         assertThrows(IllegalArgumentException.class,
                 () -> product.updateControllerLifecycle(CONTROLLER_INSTANCE, "mobile", 1,
+                        cn.geekcity.xiot.spec.lifecycle.Lifecycle.RELEASED, null));
+    }
+
+    private static ProductFirmwareEntity firmware(String name) {
+        ProductFirmwareEntity firmware = new ProductFirmwareEntity();
+        firmware.name = name;
+        return firmware;
+    }
+
+    private static ProductFirmwareInstanceEntity firmwareInstance(int code) {
+        ProductFirmwareInstanceEntity instance = new ProductFirmwareInstanceEntity();
+        instance.version = new ProductFirmwareVersion("v" + code, code);
+        instance.lifecycle = "development";
+        return instance;
+    }
+
+    @Test
+    void findFirmwareShouldMatchByName() {
+        ProductEntity product = new ProductEntity();
+        product.firmwares = new ArrayList<>();
+        product.firmwares.add(firmware("main"));
+        product.firmwares.add(firmware("boot"));
+
+        assertNotNull(product.findFirmware("boot"));
+        assertEquals("boot", product.findFirmware("boot").name);
+        assertNull(product.findFirmware("missing"));
+    }
+
+    @Test
+    void findFirmwareShouldReturnNullWhenFirmwaresIsNull() {
+        ProductEntity product = new ProductEntity();
+        product.firmwares = null;
+
+        assertNull(product.findFirmware("main"));
+    }
+
+    @Test
+    void findFirmwareInstanceShouldMatchNameAndCode() {
+        ProductEntity product = new ProductEntity();
+        product.firmwares = new ArrayList<>();
+        ProductFirmwareEntity firmware = firmware("main");
+        firmware.instances = new ArrayList<>();
+        firmware.instances.add(firmwareInstance(1));
+        firmware.instances.add(firmwareInstance(2));
+        product.firmwares.add(firmware);
+
+        assertNotNull(product.findFirmwareInstance("main", 2));
+        assertEquals(2, product.findFirmwareInstance("main", 2).version.code);
+        assertNull(product.findFirmwareInstance("main", 3));
+        assertNull(product.findFirmwareInstance("other", 1));
+    }
+
+    @Test
+    void deleteFirmwareShouldThrowWhenFirmwareNotFound() {
+        ProductEntity product = new ProductEntity();
+        product.firmwares = new ArrayList<>();
+
+        assertThrows(IllegalArgumentException.class, () -> product.deleteFirmware("main"));
+    }
+
+    @Test
+    void deleteFirmwareShouldThrowWhenHasInstances() {
+        ProductEntity product = new ProductEntity();
+        product.firmwares = new ArrayList<>();
+        ProductFirmwareEntity firmware = firmware("main");
+        firmware.instances = new ArrayList<>();
+        firmware.instances.add(firmwareInstance(1));
+        product.firmwares.add(firmware);
+
+        assertThrows(IllegalArgumentException.class, () -> product.deleteFirmware("main"));
+    }
+
+    @Test
+    void deleteFirmwareShouldRemoveWhenNoInstances() {
+        ProductEntity product = new ProductEntity();
+        product.firmwares = new ArrayList<>();
+        product.firmwares.add(firmware("main"));
+
+        product.deleteFirmware("main");
+
+        assertTrue(product.firmwares.isEmpty());
+    }
+
+    @Test
+    void deleteFirmwareInstanceShouldThrowWhenNotFound() {
+        ProductEntity product = new ProductEntity();
+        product.firmwares = new ArrayList<>();
+        product.firmwares.add(firmware("main"));
+
+        assertThrows(IllegalArgumentException.class, () -> product.deleteFirmwareInstance("main", 1));
+    }
+
+    @Test
+    void deleteFirmwareInstanceShouldThrowWhenReleased() {
+        ProductEntity product = new ProductEntity();
+        product.firmwares = new ArrayList<>();
+        ProductFirmwareEntity firmware = firmware("main");
+        firmware.instances = new ArrayList<>();
+        ProductFirmwareInstanceEntity released = firmwareInstance(1);
+        released.lifecycle = "released";
+        firmware.instances.add(released);
+        product.firmwares.add(firmware);
+
+        assertThrows(IllegalArgumentException.class, () -> product.deleteFirmwareInstance("main", 1));
+    }
+
+    @Test
+    void deleteFirmwareInstanceShouldRemove() {
+        ProductEntity product = new ProductEntity();
+        product.firmwares = new ArrayList<>();
+        ProductFirmwareEntity firmware = firmware("main");
+        firmware.instances = new ArrayList<>();
+        firmware.instances.add(firmwareInstance(1));
+        product.firmwares.add(firmware);
+
+        product.deleteFirmwareInstance("main", 1);
+
+        assertTrue(firmware.instances.isEmpty());
+    }
+
+    @Test
+    void updateFirmwareInstanceLifecycleShouldThrowWhenNotFound() {
+        ProductEntity product = new ProductEntity();
+        product.firmwares = new ArrayList<>();
+
+        assertThrows(IllegalArgumentException.class,
+                () -> product.updateFirmwareInstanceLifecycle("main", 1,
                         cn.geekcity.xiot.spec.lifecycle.Lifecycle.RELEASED, null));
     }
 }

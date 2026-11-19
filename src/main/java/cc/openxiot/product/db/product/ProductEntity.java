@@ -3,7 +3,11 @@ package cc.openxiot.product.db.product;
 import cc.openxiot.common.person.PersonConvertor;
 import cc.openxiot.product.db.product.basic.ProductBasicEntity;
 import cc.openxiot.product.db.product.controller.ProductControllerEntity;
+import cc.openxiot.product.db.product.firmware.ProductFirmwareEntity;
+import cc.openxiot.product.db.product.firmware.ProductFirmwareInstanceEntity;
 import cc.openxiot.product.db.product.instance.ProductInstanceEntity;
+import cc.openxiot.product.db.product.manual.ProductManualEntity;
+import cc.openxiot.product.db.product.wizard.ProductWizardEntity;
 import cn.geekcity.xiot.spec.by.Updater;
 import cn.geekcity.xiot.spec.codec.vertx.instance.DeviceInstanceCodec;
 import cn.geekcity.xiot.spec.instance.DeviceInstance;
@@ -14,6 +18,7 @@ import org.bson.codecs.pojo.annotations.BsonId;
 import org.bson.types.ObjectId;
 
 import java.util.List;
+import java.util.Objects;
 
 @RegisterForReflection
 public class ProductEntity {
@@ -26,6 +31,12 @@ public class ProductEntity {
     public List<ProductInstanceEntity> instances;
 
     public List<ProductControllerEntity> controllers;
+
+    public ProductWizardEntity wizard;
+
+    public ProductManualEntity manual;
+
+    public List<ProductFirmwareEntity> firmwares;
 
     public ProductEntity() {
     }
@@ -127,6 +138,86 @@ public class ProductEntity {
 
         if (lifecycle == Lifecycle.PREVIEW) {
             throw new IllegalArgumentException("product controller is preview");
+        }
+    }
+
+    public ProductFirmwareEntity findFirmware(String name) {
+        if (firmwares == null) {
+            return null;
+        }
+
+        for (ProductFirmwareEntity firmware : firmwares) {
+            if (Objects.equals(firmware.name, name)) {
+                return firmware;
+            }
+        }
+
+        return null;
+    }
+
+    public ProductFirmwareInstanceEntity findFirmwareInstance(String name, int versionCode) {
+        ProductFirmwareEntity firmware = findFirmware(name);
+        if (firmware == null || firmware.instances == null) {
+            return null;
+        }
+
+        for (ProductFirmwareInstanceEntity instance : firmware.instances) {
+            if (instance.version != null && instance.version.code == versionCode) {
+                return instance;
+            }
+        }
+
+        return null;
+    }
+
+    /** 移除指定固件（仅改内存；持久化由调用方经 repository 完成）。 */
+    public void deleteFirmware(String name) {
+        ProductFirmwareEntity firmware = findFirmware(name);
+        if (firmware == null) {
+            throw new IllegalArgumentException("product firmware not found");
+        }
+
+        if (firmware.instances != null && !firmware.instances.isEmpty()) {
+            throw new IllegalArgumentException("product firmware has instances");
+        }
+
+        firmwares.removeIf(f -> Objects.equals(f.name, name));
+    }
+
+    /** 移除固件下的指定版本实例（仅改内存；持久化由调用方经 repository 完成）。 */
+    public void deleteFirmwareInstance(String name, int versionCode) {
+        ProductFirmwareInstanceEntity instance = findFirmwareInstance(name, versionCode);
+        if (instance == null) {
+            throw new IllegalArgumentException("product firmware instance not found");
+        }
+
+        checkFirmwareInstanceEditable(instance);
+
+        ProductFirmwareEntity firmware = findFirmware(name);
+        firmware.instances.removeIf(i -> i.version != null && i.version.code == versionCode);
+    }
+
+    /** 更新固件实例生命周期（仅改内存；持久化由调用方经 repository 完成）。 */
+    public void updateFirmwareInstanceLifecycle(String name, int versionCode, Lifecycle lifecycle, Updater updater) {
+        ProductFirmwareInstanceEntity instance = findFirmwareInstance(name, versionCode);
+        if (instance == null) {
+            throw new IllegalArgumentException("product firmware instance not found");
+        }
+
+        instance.lifecycle = lifecycle.toString();
+        instance.updater = PersonConvertor.of(updater);
+    }
+
+    // 已上线/已提审的固件实例不允许改动
+    public void checkFirmwareInstanceEditable(ProductFirmwareInstanceEntity instance) {
+        Lifecycle lifecycle = Lifecycle.of(instance.lifecycle);
+
+        if (lifecycle == Lifecycle.RELEASED) {
+            throw new IllegalArgumentException("product firmware instance is released");
+        }
+
+        if (lifecycle == Lifecycle.PREVIEW) {
+            throw new IllegalArgumentException("product firmware instance is preview");
         }
     }
 }
