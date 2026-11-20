@@ -2,12 +2,16 @@ package cc.openxiot.product.db.specification.event;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import cc.openxiot.product.db.specification.argument.ArgumentDefinitionEntity;
 import cc.openxiot.product.db.specification.SpecificationEntity;
 import cc.openxiot.product.db.specification.namespace.NamespaceDefinitionEntity;
 import cc.openxiot.product.db.specification.property.PropertyDefinitionEntity;
+import cn.geekcity.xiot.spec.definition.ArgumentDefinition;
 import cn.geekcity.xiot.spec.definition.EventDefinition;
 import cn.geekcity.xiot.spec.definition.urn.EventType;
+import cn.geekcity.xiot.spec.definition.urn.PropertyType;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -47,7 +51,7 @@ class EventDefinitionMapperTest {
         entity.code = "alarm";
         entity.value = 2;
         entity.description = Map.of("en", "Alarm");
-        entity.arguments = java.util.List.of("temperature");
+        entity.arguments = List.of(new ArgumentDefinitionEntity("temperature"));
         entity.lifecycle = "released";
 
         EventDefinition def = EventDefinitionMapper.toDefinition(spec, entity);
@@ -81,7 +85,11 @@ class EventDefinitionMapperTest {
     @Test
     void shouldRoundTrip() {
         EventType type = new EventType("test-ns", "motion", 3);
-        EventDefinition original = new EventDefinition(type, Map.of("en", "Motion Detected"), java.util.List.of());
+        // 回归：历史实体只存参数属性名，repeat 丢失；(1,255) 读回时会变成默认的 [1,1]。
+        EventDefinition original = new EventDefinition(type, Map.of("en", "Motion Detected"), List.of(
+                new ArgumentDefinition(new PropertyType("test-ns", "temperature", 0)),
+                new ArgumentDefinition(new PropertyType("test-ns", "samples", 0), 1, 255)
+        ));
         original.lifecycle("preview");
 
         EventDefinitionEntity entity = EventDefinitionMapper.toEntity(original);
@@ -93,6 +101,29 @@ class EventDefinitionMapperTest {
         assertEquals(original.type().value(), result.type().value());
         assertEquals(original.description(), result.description());
         assertEquals(original.lifecycle().toString(), result.lifecycle().toString());
+        assertEquals(2, result.arguments().size());
+        assertEquals(1, result.arguments().get(1).minRepeat());
+        assertEquals(255, result.arguments().get(1).maxRepeat());
+    }
+
+    @Test
+    void shouldFallbackToLegacyNamesWithoutJson() {
+        // 历史数据由 ArgumentDefinitionEntityCodec 解码为仅含属性名、repeat 默认 [1,1]
+        SpecificationEntity spec = createSpec();
+        EventDefinitionEntity entity = new EventDefinitionEntity();
+        entity.code = "legacy-event";
+        entity.value = 4;
+        entity.description = Map.of("en", "Legacy");
+        entity.arguments = List.of(new ArgumentDefinitionEntity("temperature"));
+        entity.lifecycle = "development";
+
+        EventDefinition def = EventDefinitionMapper.toDefinition(spec, entity);
+
+        assertNotNull(def);
+        assertEquals(1, def.arguments().size());
+        assertEquals("temperature", def.arguments().getFirst().type().name());
+        assertEquals(1, def.arguments().getFirst().minRepeat());
+        assertEquals(1, def.arguments().getFirst().maxRepeat());
     }
 
     @Test

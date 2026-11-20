@@ -1,5 +1,6 @@
 package cc.openxiot.product.db.specification.action;
 
+import cc.openxiot.product.db.specification.argument.ArgumentDefinitionEntity;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 
 import java.util.List;
@@ -16,7 +17,7 @@ public class ActionDefinitionEntity {
 
     public Map<String, String> description;
 
-    public List<String> in;
+    public List<ArgumentDefinitionEntity> in;
 
-    public List<String> out;
+    public List<ArgumentDefinitionEntity> out;
 }

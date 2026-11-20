@@ -1,5 +1,6 @@
 package cc.openxiot.product.db.specification.event;
 
+import cc.openxiot.product.db.specification.argument.ArgumentDefinitionEntity;
 import io.quarkus.runtime.annotations.RegisterForReflection;
 
 import java.util.List;
@@ -16,5 +17,5 @@ public class EventDefinitionEntity {
 
     public Map<String, String> description;
 
-    public List<String> arguments;
+    public List<ArgumentDefinitionEntity> arguments;
 }
