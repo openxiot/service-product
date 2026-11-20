@@ -157,11 +157,15 @@ class PropertyDefinitionMapperTest {
 
         assertNotNull(entity);
         assertEquals(3, entity.members.size());
+        // 回归：曾误用 x.type().name()，members() 元素是 PropertyType，x.type() 却是 UrnType 枚举，
+        // 存的成员名全部变成大写常量 "PROPERTY"，读回后成员 URN 全同、与保存值不一致。
+        assertEquals(List.of("red", "green", "blue"), entity.members);
 
         PropertyDefinition<?> result = PropertyDefinitionMapper.toDefinition("test-ns", entity);
         assertNotNull(result);
         assertFalse(result.members().isEmpty());
         assertEquals(3, result.members().size());
+        assertEquals(List.of("red", "green", "blue"), result.members().stream().map(PropertyType::name).toList());
     }
 
     @Test

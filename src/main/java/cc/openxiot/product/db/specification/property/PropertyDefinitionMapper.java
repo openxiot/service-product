@@ -45,7 +45,9 @@ public class PropertyDefinitionMapper {
             entity.constraintValue.type = "none";
         }
 
-        entity.members = def.members().stream().map(x -> x.type().name()).toList();
+        // def.members() 的元素本身就是 PropertyType（Urn 子类），x.type() 返回的是 UrnType 枚举，
+        // 枚举的 name() 是 "PROPERTY"（大写常量名）而不是属性代码，必须用 x.name() 取属性名。
+        entity.members = def.members().stream().map(x -> x.name()).toList();
 
         entity.lifecycle = def.lifecycle().toString();
 
