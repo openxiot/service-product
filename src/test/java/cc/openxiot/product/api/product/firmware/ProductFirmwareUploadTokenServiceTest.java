@@ -14,7 +14,9 @@ import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.Date;
 import java.util.List;
 
@@ -23,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class ProductFirmwareUploadTokenServiceTest {
 
     private static final String MD5 = "d41d8cd98f00b204e9800998ecf8427e";
+    private static final String STORAGE_URL = "https://storage.example.com/org-1/product/firmware/fw.bin";
 
     private FakeProductRepository repository;
     private FakeUploadTokenService service;
@@ -40,8 +43,6 @@ class ProductFirmwareUploadTokenServiceTest {
         service = new FakeUploadTokenService();
         service.repository = repository;
         service.firmwareService = firmwareService;
-        service.accountName = "test-account";
-        service.containerName = "test-container";
     }
 
     // ------------------------------------------------------------------
@@ -254,7 +255,7 @@ class ProductFirmwareUploadTokenServiceTest {
 
         assertEquals(409, e.status);
         assertEquals("product firmware instance already exist", e.getMessage());
-        assertEquals(1, service.uploadedPaths.size());
+        assertEquals(1, service.uploads.size());
     }
 
     @Test
@@ -278,16 +279,12 @@ class ProductFirmwareUploadTokenServiceTest {
         assertEquals("org-1", result.organizationId());
         assertEquals("dev-1", result.creatorId());
 
-        assertTrue(instance.simple().url().startsWith(
-                "https://test-account.blob.core.windows.net/test-container/org-1/product/firmware/"));
-        assertTrue(instance.simple().url().endsWith(".bin"));
+        // url 直接用 service-storage 返回的 download 地址
+        assertEquals(STORAGE_URL, instance.simple().url());
 
-        assertEquals(1, service.uploadedPaths.size());
-        assertTrue(service.uploadedPaths.get(0).startsWith("org-1/product/firmware/"));
-        assertTrue(service.uploadedPaths.get(0).endsWith(".bin"));
-        // URL 与 blob 路径用同一个 UUID 文件名
-        String safeName = service.uploadedPaths.get(0).substring("org-1/product/firmware/".length());
-        assertTrue(instance.simple().url().endsWith("/" + safeName));
+        // 上传走 service-storage：传组织 ID 与原始文件名，由 storage 做文件名安全处理
+        assertEquals(1, service.uploads.size());
+        assertEquals("org-1/system_patch.BIN", service.uploads.get(0));
 
         assertNotNull(token.lastUsedTime);
         // create 一次 + upload 合并为一次（实例与 lastUsedTime 一起写）
@@ -309,7 +306,7 @@ class ProductFirmwareUploadTokenServiceTest {
     }
 
     @Test
-    void uploadShouldReturn500WhenAzureFails() {
+    void uploadShouldReturn500WhenStorageFails() {
         ProductFirmwareUploadTokenEntity token = createToken(null);
         service.failUpload = true;
 
@@ -332,23 +329,81 @@ class ProductFirmwareUploadTokenServiceTest {
     }
 
     // ------------------------------------------------------------------
-    // sanitizeFilename
+    // service-storage 调用
     // ------------------------------------------------------------------
 
     @Test
-    void sanitizeFilenameShouldKeepLowercaseExtension() {
-        assertTrue(ProductFirmwareUploadTokenService.sanitizeFilename("system_patch.BIN").matches("[0-9a-f-]{36}\\.bin"));
+    void serviceTokenShouldBeSignedDeveloperJwt() {
+        ProductFirmwareUploadTokenService svc = new ProductFirmwareUploadTokenService();
+        svc.issuer = "https://example.com/issuer";
+
+        String token = svc.serviceToken();
+
+        String[] parts = token.split("\\.");
+        assertEquals(3, parts.length);
+        String payload = new String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8);
+        assertTrue(payload.contains("\"iss\":\"https://example.com/issuer\""));
+        assertTrue(payload.contains("\"upn\":\"service-product\""));
+        assertTrue(payload.contains("\"groups\":[\"developer\"]"));
+        assertTrue(payload.contains("\"exp\":"));
     }
 
     @Test
-    void sanitizeFilenameShouldHandleNoExtension() {
-        assertTrue(ProductFirmwareUploadTokenService.sanitizeFilename("firmware").matches("[0-9a-f-]{36}"));
+    void requestUploadUrlShouldCallStorageWithServiceJwt() throws Exception {
+        StorageUploadService svc = new StorageUploadService();
+        svc.serviceTokenValue = "jwt-abc";
+        svc.response = uploadResponse("https://blob.example.com/upload?sig=1", "https://blob.example.com/download");
+
+        StorageUploadResponse.Data data = svc.requestUploadUrl("org-1", "system_patch.bin");
+
+        assertEquals("https://blob.example.com/upload?sig=1", data.upload);
+        assertEquals("https://blob.example.com/download", data.download);
+        assertEquals("Bearer jwt-abc", svc.authorization);
+        assertEquals("org-1", svc.organizationId);
+        assertEquals("product", svc.classify);
+        assertEquals("firmware", svc.type);
+        assertEquals("system_patch.bin", svc.filename);
     }
 
     @Test
-    void sanitizeFilenameShouldIgnoreLeadingOrTrailingDot() {
-        assertTrue(ProductFirmwareUploadTokenService.sanitizeFilename(".hidden").matches("[0-9a-f-]{36}"));
-        assertTrue(ProductFirmwareUploadTokenService.sanitizeFilename("firmware.").matches("[0-9a-f-]{36}"));
+    void requestUploadUrlShouldReturn500WhenStorageRejects() {
+        StorageUploadService svc = new StorageUploadService();
+        svc.serviceTokenValue = "jwt-abc";
+        svc.response = new StorageUploadResponse();
+        svc.response.success = false;
+        svc.response.message = "classify cannot be empty";
+
+        FirmwareUploadException e = assertThrows(FirmwareUploadException.class,
+                () -> svc.requestUploadUrl("org-1", "fw.bin"));
+
+        assertEquals(500, e.status);
+        assertEquals("upload firmware to storage failed: classify cannot be empty", e.getMessage());
+    }
+
+    @Test
+    void requestUploadUrlShouldReturn500WhenStorageResponseMissingUrls() {
+        StorageUploadService svc = new StorageUploadService();
+        svc.serviceTokenValue = "jwt-abc";
+        svc.response = uploadResponse("  ", "https://blob.example.com/download");
+
+        FirmwareUploadException e = assertThrows(FirmwareUploadException.class,
+                () -> svc.requestUploadUrl("org-1", "fw.bin"));
+
+        assertEquals(500, e.status);
+        assertEquals("upload firmware to storage failed: invalid response", e.getMessage());
+    }
+
+    @Test
+    void requestUploadUrlShouldReturn500WhenStorageCallThrows() {
+        StorageUploadService svc = new StorageUploadService();
+        svc.serviceTokenValue = "jwt-abc";
+        svc.failClient = true;
+
+        FirmwareUploadException e = assertThrows(FirmwareUploadException.class,
+                () -> svc.requestUploadUrl("org-1", "fw.bin"));
+
+        assertEquals(500, e.status);
+        assertTrue(e.getMessage().startsWith("upload firmware to storage failed: "));
     }
 
     // ------------------------------------------------------------------
@@ -418,18 +473,59 @@ class ProductFirmwareUploadTokenServiceTest {
         }
     }
 
+    private static StorageUploadResponse uploadResponse(String upload, String download) {
+        StorageUploadResponse response = new StorageUploadResponse();
+        response.success = true;
+        response.data = new StorageUploadResponse.Data();
+        response.data.upload = upload;
+        response.data.download = download;
+        response.data.originalFilename = "system_patch.bin";
+        return response;
+    }
+
     static class FakeUploadTokenService extends ProductFirmwareUploadTokenService {
 
-        final List<String> uploadedPaths = new ArrayList<>();
+        final List<String> uploads = new ArrayList<>();
         boolean failUpload;
 
         @Override
-        protected Uploaded uploadToAzure(String blobPath, InputStream inputStream) throws FirmwareUploadException {
+        protected Uploaded uploadToStorage(String organizationId, String originalFilename, InputStream inputStream) throws FirmwareUploadException {
             if (failUpload) {
                 throw new FirmwareUploadException(500, "upload firmware to storage failed");
             }
-            uploadedPaths.add(blobPath);
-            return new Uploaded(2048L, MD5);
+            uploads.add(organizationId + "/" + originalFilename);
+            return new Uploaded(STORAGE_URL, 2048L, MD5);
+        }
+    }
+
+    static class StorageUploadService extends ProductFirmwareUploadTokenService {
+
+        String serviceTokenValue;
+        String authorization;
+        String organizationId;
+        String classify;
+        String type;
+        String filename;
+        StorageUploadResponse response;
+        boolean failClient;
+
+        StorageUploadService() {
+            storageClient = (authorization, organizationId, classify, type, filename) -> {
+                this.authorization = authorization;
+                this.organizationId = organizationId;
+                this.classify = classify;
+                this.type = type;
+                this.filename = filename;
+                if (failClient) {
+                    throw new RuntimeException("connect refused");
+                }
+                return response;
+            };
+        }
+
+        @Override
+        protected String serviceToken() {
+            return serviceTokenValue;
         }
     }
 }

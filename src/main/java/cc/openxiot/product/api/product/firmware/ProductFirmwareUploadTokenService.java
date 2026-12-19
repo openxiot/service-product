@@ -1,6 +1,7 @@
 package cc.openxiot.product.api.product.firmware;
 
 import cc.openxiot.common.person.Person;
+import cc.openxiot.common.role.OxRole;
 import cc.openxiot.product.db.product.ProductEntity;
 import cc.openxiot.product.db.product.ProductRepository;
 import cc.openxiot.product.db.product.firmware.ProductFirmwareEntity;
@@ -12,12 +13,18 @@ import cn.geekcity.xiot.spec.lifecycle.Lifecycle;
 import cn.geekcity.xiot.spec.product.firmware.ProductFirmware;
 import cn.geekcity.xiot.spec.product.firmware.ProductFirmwareInstance;
 import cn.geekcity.xiot.spec.version.GenericVersion;
-import com.azure.storage.blob.BlobClient;
-import com.azure.storage.blob.BlobServiceClient;
+import io.smallrye.jwt.build.Jwt;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.ws.rs.client.Client;
+import jakarta.ws.rs.client.ClientBuilder;
+import jakarta.ws.rs.client.Entity;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
 import org.bson.types.ObjectId;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
+import org.eclipse.microprofile.jwt.Claims;
+import org.eclipse.microprofile.rest.client.inject.RestClient;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -30,16 +37,22 @@ import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
-import java.util.UUID;
 
 @ApplicationScoped
 public class ProductFirmwareUploadTokenService {
 
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final String TOKEN_PREFIX = "fwup_";
+    // 与前端手动上传固件一致：classify=product, type=firmware
+    private static final String STORAGE_CLASSIFY = "product";
+    private static final String STORAGE_TYPE = "firmware";
+    // 调 service-storage 时自签 JWT 的 upn
+    private static final String SERVICE_UPN = "service-product";
+    private static final long SERVICE_TOKEN_EXPIRES_SECONDS = 300;
 
     @Inject
     ProductRepository repository;
@@ -48,13 +61,11 @@ public class ProductFirmwareUploadTokenService {
     ProductFirmwareService firmwareService;
 
     @Inject
-    BlobServiceClient blob;
+    @RestClient
+    StorageClient storageClient;
 
-    @ConfigProperty(name = "azure.storage.account.name")
-    String accountName;
-
-    @ConfigProperty(name = "azure.storage.files.container.name")
-    String containerName;
+    @ConfigProperty(name = "mp.jwt.verify.issuer")
+    String issuer;
 
     // ------------------------------------------------------------------
     // Token CRUD
@@ -140,7 +151,7 @@ public class ProductFirmwareUploadTokenService {
 
     /**
      * 上传固件并创建实例。错误场景抛 {@link FirmwareUploadException}，携带 HTTP 状态码：
-     * 401 Token 无效/过期，400 缺参，404 固件组不存在，409 versionName 重复，500 Azure 上传失败。
+     * 401 Token 无效/过期，400 缺参，404 固件组不存在，409 versionName 重复，500 存储上传失败。
      */
     public UploadResult upload(String tokenValue, String originalFilename, InputStream inputStream,
                                String versionName, String memo, int minUpgradeVersionCode) throws FirmwareUploadException {
@@ -173,19 +184,14 @@ public class ProductFirmwareUploadTokenService {
             throw new FirmwareUploadException(400, "versionName is empty");
         }
 
-        // ③ 同固件组下 versionName 不允许重复（写 Azure 之前判，避免孤儿 blob）
+        // ③ 同固件组下 versionName 不允许重复（上传到存储之前判，避免孤儿 blob）
         if (findInstanceByName(firmware, versionName) != null) {
             throw new FirmwareUploadException(409, "product firmware instance already exist");
         }
 
-        // ④ 落 Azure（边读边算 size 与 md5）
+        // ④ 走 service-storage 上传（与前端手动上传同一路径，边读边算 size 与 md5）
         String organizationId = product.basic.organization;
-        String safeFileName = sanitizeFilename(originalFilename);
-        String blobPath = String.format("%s/product/firmware/%s", organizationId, safeFileName);
-        Uploaded uploaded = uploadToAzure(blobPath, inputStream);
-
-        String url = String.format("https://%s.blob.core.windows.net/%s/%s/product/firmware/%s",
-                accountName, containerName, organizationId, safeFileName);
+        Uploaded uploaded = uploadToStorage(organizationId, originalFilename, inputStream);
 
         // ⑤ 实例：development / simple / code 由服务端顺延 / creator 取 Token 创建人
         Creator creator = toCreator(token.creator);
@@ -196,7 +202,7 @@ public class ProductFirmwareUploadTokenService {
                 .type(ProductFirmware.Type.SIMPLE)
                 .simple(new ProductFirmwareInstance.FirmwareSimple()
                         .memo(memo)
-                        .url(url)
+                        .url(uploaded.url())
                         .size(uploaded.size())
                         .md5(uploaded.md5()))
                 .creator(creator)
@@ -210,8 +216,9 @@ public class ProductFirmwareUploadTokenService {
         return new UploadResult(organizationId, creator.id(), instance);
     }
 
-    // 从 part 输入流落到 Azure Blob，同时算 size 与 md5；测试里可覆写此方法绕开真实 Azure
-    protected Uploaded uploadToAzure(String blobPath, InputStream inputStream) throws FirmwareUploadException {
+    // 先把 part 落临时文件同时算 size/md5，再经 service-storage 换 SAS 上传地址并 PUT；
+    // 测试里可覆写此方法绕开真实存储
+    protected Uploaded uploadToStorage(String organizationId, String originalFilename, InputStream inputStream) throws FirmwareUploadException {
         Path temp = null;
         try {
             temp = Files.createTempFile("firmware-", ".bin");
@@ -225,10 +232,12 @@ public class ProductFirmwareUploadTokenService {
             long size = Files.size(temp);
             String md5 = HexFormat.of().formatHex(digest.digest());
 
-            BlobClient blobClient = blob.getBlobContainerClient(containerName).getBlobClient(blobPath);
-            blobClient.uploadFromFile(temp.toString(), true);
+            StorageUploadResponse.Data uploadUrl = requestUploadUrl(organizationId, originalFilename);
+            putToStorage(uploadUrl.upload, temp);
 
-            return new Uploaded(size, md5);
+            return new Uploaded(uploadUrl.download, size, md5);
+        } catch (FirmwareUploadException e) {
+            throw e;
         } catch (Exception e) {
             throw new FirmwareUploadException(500, "upload firmware to storage failed: " + e.getMessage(), e);
         } finally {
@@ -241,10 +250,56 @@ public class ProductFirmwareUploadTokenService {
         }
     }
 
+    // 向 service-storage 申请上传地址（service-storage 有 @RolesAllowed，服务间用自签 developer JWT）
+    protected StorageUploadResponse.Data requestUploadUrl(String organizationId, String originalFilename) throws FirmwareUploadException {
+        StorageUploadResponse response;
+        try {
+            String authorization = "Bearer " + serviceToken();
+            response = storageClient.getUploadUrl(authorization, organizationId, STORAGE_CLASSIFY, STORAGE_TYPE, originalFilename);
+        } catch (Exception e) {
+            throw new FirmwareUploadException(500, "upload firmware to storage failed: " + e.getMessage(), e);
+        }
+
+        if (response == null || !response.success || response.data == null
+                || isBlank(response.data.upload) || isBlank(response.data.download)) {
+            String message = response != null && response.message != null ? response.message : "invalid response";
+            throw new FirmwareUploadException(500, "upload firmware to storage failed: " + message);
+        }
+
+        return response.data;
+    }
+
+    // 与前端手动上传一致：PUT 到 SAS 地址（写权限、15 分钟过期），BlockBlob + application/octet-stream
+    protected void putToStorage(String uploadUrl, Path file) throws FirmwareUploadException {
+        try (Client client = ClientBuilder.newClient()) {
+            try (Response response = client.target(uploadUrl)
+                    .request()
+                    .header("x-ms-blob-type", "BlockBlob")
+                    .put(Entity.entity(file.toFile(), MediaType.APPLICATION_OCTET_STREAM_TYPE))) {
+                int status = response.getStatus();
+                if (status != 200 && status != 201 && status != 204) {
+                    throw new FirmwareUploadException(500, "upload firmware to storage failed: HTTP " + status);
+                }
+            }
+        }
+    }
+
+    // 服务间 JWT：与 service-storage 共用同一把签名/验签密钥，issuer 与其 mp.jwt.verify.issuer 一致
+    protected String serviceToken() {
+        long expirationTimestamp = System.currentTimeMillis() / 1000 + SERVICE_TOKEN_EXPIRES_SECONDS;
+        return Jwt.issuer(issuer)
+                .upn(SERVICE_UPN)
+                .claim("username", SERVICE_UPN)
+                .groups(new HashSet<>(List.of(OxRole.DEVELOPER)))
+                .claim(Claims.birthdate.name(), new Date().toString())
+                .expiresAt(expirationTimestamp)
+                .sign();
+    }
+
     public record UploadResult(String organizationId, String creatorId, ProductFirmwareInstance instance) {
     }
 
-    record Uploaded(long size, String md5) {
+    record Uploaded(String url, long size, String md5) {
     }
 
     // ------------------------------------------------------------------
@@ -268,6 +323,10 @@ public class ProductFirmwareUploadTokenService {
         }
     }
 
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
     private static ProductFirmwareInstanceEntity findInstanceByName(ProductFirmwareEntity firmware, String versionName) {
         if (firmware.instances == null) {
             return null;
@@ -285,17 +344,5 @@ public class ProductFirmwareUploadTokenService {
     private static Creator toCreator(Person person) {
         long timestamp = person.timestamp != null ? person.timestamp.getTime() : System.currentTimeMillis();
         return new Creator().id(person.id).name(person.name).timestamp(timestamp);
-    }
-
-    // 与 service-storage StorageResource.sanitizeFilename 一致：UUID + 原扩展名
-    static String sanitizeFilename(String fileName) {
-        String name = UUID.randomUUID().toString().toLowerCase();
-        int dotIndex = fileName.lastIndexOf('.');
-        // 点不能在开头（隐藏文件）或结尾（无有效扩展名）
-        if (dotIndex > 0 && dotIndex < fileName.length() - 1) {
-            String extension = fileName.substring(dotIndex + 1).toLowerCase();
-            return name + "." + extension;
-        }
-        return name;
     }
 }
