@@ -45,7 +45,6 @@ import java.util.Objects;
 @ApplicationScoped
 public class ProductFirmwareUploadTokenService {
 
-    private static final SecureRandom RANDOM = new SecureRandom();
     private static final String TOKEN_PREFIX = "fwup_";
     // 与前端手动上传固件一致：classify=product, type=firmware
     private static final String STORAGE_CLASSIFY = "product";
@@ -304,9 +303,10 @@ public class ProductFirmwareUploadTokenService {
 
     // ------------------------------------------------------------------
 
+    // 不能把 SecureRandom 放静态字段：native image 构建期会判定为 image heap 中的随机数实例而失败
     private static String generateToken() {
         byte[] bytes = new byte[32];
-        RANDOM.nextBytes(bytes);
+        new SecureRandom().nextBytes(bytes);
         return TOKEN_PREFIX + Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
