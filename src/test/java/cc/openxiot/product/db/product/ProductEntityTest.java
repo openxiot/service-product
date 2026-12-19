@@ -6,9 +6,11 @@ import cc.openxiot.product.db.product.controller.ProductControllerEntity;
 import cc.openxiot.product.db.product.controller.ProductControllerVersion;
 import cc.openxiot.product.db.product.firmware.ProductFirmwareEntity;
 import cc.openxiot.product.db.product.firmware.ProductFirmwareInstanceEntity;
+import cc.openxiot.product.db.product.firmware.ProductFirmwareUploadTokenEntity;
 import cc.openxiot.product.db.product.firmware.ProductFirmwareVersion;
 import cc.openxiot.product.db.product.instance.ProductInstanceEntity;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -189,6 +191,15 @@ class ProductEntityTest {
         return instance;
     }
 
+
+    private static ProductFirmwareUploadTokenEntity uploadToken(String id, String firmwareName, String token) {
+        ProductFirmwareUploadTokenEntity entity = new ProductFirmwareUploadTokenEntity();
+        entity.id = id;
+        entity.firmwareName = firmwareName;
+        entity.token = token;
+        return entity;
+    }
+
     @Test
     void findFirmwareShouldMatchByName() {
         ProductEntity product = new ProductEntity();
@@ -301,5 +312,115 @@ class ProductEntityTest {
         assertThrows(IllegalArgumentException.class,
                 () -> product.updateFirmwareInstanceLifecycle("main", 1,
                         cn.geekcity.xiot.spec.lifecycle.Lifecycle.RELEASED, null));
+    }
+
+    // ------------------------------------------------------------------
+    // 固件上传 Token
+    // ------------------------------------------------------------------
+
+    @Test
+    void findFirmwareUploadTokenShouldReturnNullWhenTokensIsNull() {
+        ProductEntity product = new ProductEntity();
+
+        assertNull(product.findFirmwareUploadToken("id-1"));
+        assertNull(product.findFirmwareUploadTokenByToken("fwup_x"));
+    }
+
+    @Test
+    void findFirmwareUploadTokenShouldMatchById() {
+        ProductEntity product = new ProductEntity();
+        product.firmwareUploadTokens = new ArrayList<>();
+        product.firmwareUploadTokens.add(uploadToken("id-1", "main", "fwup_a"));
+        product.firmwareUploadTokens.add(uploadToken("id-2", "main", "fwup_b"));
+
+        ProductFirmwareUploadTokenEntity found = product.findFirmwareUploadToken("id-2");
+
+        assertNotNull(found);
+        assertEquals("fwup_b", found.token);
+    }
+
+    @Test
+    void findFirmwareUploadTokenByTokenShouldMatchByToken() {
+        ProductEntity product = new ProductEntity();
+        product.firmwareUploadTokens = new ArrayList<>();
+        product.firmwareUploadTokens.add(uploadToken("id-1", "main", "fwup_a"));
+        product.firmwareUploadTokens.add(uploadToken("id-2", "boot", "fwup_b"));
+
+        ProductFirmwareUploadTokenEntity found = product.findFirmwareUploadTokenByToken("fwup_b");
+
+        assertNotNull(found);
+        assertEquals("id-2", found.id);
+        assertNull(product.findFirmwareUploadTokenByToken("fwup_none"));
+        assertNull(product.findFirmwareUploadTokenByToken(null));
+    }
+
+    @Test
+    void deleteFirmwareUploadTokenShouldRemove() {
+        ProductEntity product = new ProductEntity();
+        product.firmwareUploadTokens = new ArrayList<>();
+        product.firmwareUploadTokens.add(uploadToken("id-1", "main", "fwup_a"));
+        product.firmwareUploadTokens.add(uploadToken("id-2", "main", "fwup_b"));
+
+        product.deleteFirmwareUploadToken("id-1");
+
+        assertEquals(1, product.firmwareUploadTokens.size());
+        assertNull(product.findFirmwareUploadToken("id-1"));
+        assertNotNull(product.findFirmwareUploadToken("id-2"));
+    }
+
+    @Test
+    void deleteFirmwareUploadTokenShouldThrowWhenNotFound() {
+        ProductEntity product = new ProductEntity();
+        product.firmwareUploadTokens = new ArrayList<>();
+
+        assertThrows(IllegalArgumentException.class, () -> product.deleteFirmwareUploadToken("id-1"));
+    }
+
+    @Test
+    void deleteFirmwareUploadTokensShouldRemoveOnlyMatchingFirmware() {
+        ProductEntity product = new ProductEntity();
+        product.firmwareUploadTokens = new ArrayList<>();
+        product.firmwareUploadTokens.add(uploadToken("id-1", "main", "fwup_a"));
+        product.firmwareUploadTokens.add(uploadToken("id-2", "main", "fwup_b"));
+        product.firmwareUploadTokens.add(uploadToken("id-3", "boot", "fwup_c"));
+
+        product.deleteFirmwareUploadTokens("main");
+
+        assertEquals(1, product.firmwareUploadTokens.size());
+        assertEquals("id-3", product.firmwareUploadTokens.get(0).id);
+    }
+
+    @Test
+    void deleteFirmwareUploadTokensShouldTolerateNullList() {
+        ProductEntity product = new ProductEntity();
+        product.firmwareUploadTokens = null;
+
+        product.deleteFirmwareUploadTokens("main");
+
+        assertNull(product.firmwareUploadTokens);
+    }
+
+    @Test
+    void uploadTokenShouldNeverExpireWhenExpireTimeIsNull() {
+        ProductFirmwareUploadTokenEntity token = uploadToken("id-1", "main", "fwup_a");
+
+        assertFalse(token.isExpired(new Date()));
+    }
+
+    @Test
+    void uploadTokenShouldNotBeExpiredBeforeExpireTime() {
+        ProductFirmwareUploadTokenEntity token = uploadToken("id-1", "main", "fwup_a");
+        token.expireTime = new Date(10_000L);
+
+        assertFalse(token.isExpired(new Date(9_999L)));
+    }
+
+    @Test
+    void uploadTokenShouldBeExpiredAtOrAfterExpireTime() {
+        ProductFirmwareUploadTokenEntity token = uploadToken("id-1", "main", "fwup_a");
+        token.expireTime = new Date(10_000L);
+
+        assertTrue(token.isExpired(new Date(10_000L)));
+        assertTrue(token.isExpired(new Date(10_001L)));
     }
 }

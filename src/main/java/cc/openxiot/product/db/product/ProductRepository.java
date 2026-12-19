@@ -38,6 +38,13 @@ public class ProductRepository {
         return Optional.ofNullable(findByOrgAndModel(organizationId, model));
     }
 
+    public ProductEntity findByUploadToken(String token) {
+        if (token == null || token.isBlank()) {
+            return null;
+        }
+        return collection().find(Filters.eq("firmwareUploadTokens.token", token)).first();
+    }
+
     public java.util.List<ProductEntity> listAll() {
         return collection().find().into(new ArrayList<>());
     }

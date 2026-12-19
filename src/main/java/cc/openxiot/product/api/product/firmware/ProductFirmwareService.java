@@ -49,6 +49,8 @@ public class ProductFirmwareService {
         ProductEntity product = findProduct(productId);
 
         product.deleteFirmware(name);
+        // 级联删除绑定到该固件组的上传 Token
+        product.deleteFirmwareUploadTokens(name);
         repository.update(product);
     }
 
@@ -83,6 +85,18 @@ public class ProductFirmwareService {
     public ProductFirmwareInstance addInstance(String productId, String name, ProductFirmwareInstance instance) {
         ProductEntity product = findProduct(productId);
 
+        ProductFirmwareInstance result = addInstance(product, name, instance);
+
+        repository.update(product);
+
+        return result;
+    }
+
+    /**
+     * 在已查出的 product 上新增实例（仅改内存，不落库；调用方负责 repository.update，
+     * 便于与其他字段合并成一次更新）。返回带上最终 code 的实例。
+     */
+    public ProductFirmwareInstance addInstance(ProductEntity product, String name, ProductFirmwareInstance instance) {
         ProductFirmwareEntity firmware = product.findFirmware(name);
         if (firmware == null) {
             throw new IllegalArgumentException("product firmware not found");
@@ -104,8 +118,6 @@ public class ProductFirmwareService {
         }
 
         firmware.instances.add(ProductFirmwareInstanceMapper.toEntity(instance));
-
-        repository.update(product);
 
         return instance;
     }

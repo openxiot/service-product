@@ -5,6 +5,7 @@ import cc.openxiot.product.db.product.basic.ProductBasicEntity;
 import cc.openxiot.product.db.product.controller.ProductControllerEntity;
 import cc.openxiot.product.db.product.firmware.ProductFirmwareEntity;
 import cc.openxiot.product.db.product.firmware.ProductFirmwareInstanceEntity;
+import cc.openxiot.product.db.product.firmware.ProductFirmwareUploadTokenEntity;
 import cc.openxiot.product.db.product.instance.ProductInstanceEntity;
 import cc.openxiot.product.db.product.manual.ProductManualEntity;
 import cc.openxiot.product.db.product.wizard.ProductWizardEntity;
@@ -37,6 +38,9 @@ public class ProductEntity {
     public ProductManualEntity manual;
 
     public List<ProductFirmwareEntity> firmwares;
+
+    // 固件上传 Token（缺省 null，兼容存量产品）
+    public List<ProductFirmwareUploadTokenEntity> firmwareUploadTokens;
 
     public ProductEntity() {
     }
@@ -219,5 +223,52 @@ public class ProductEntity {
         if (lifecycle == Lifecycle.PREVIEW) {
             throw new IllegalArgumentException("product firmware instance is preview");
         }
+    }
+
+    public ProductFirmwareUploadTokenEntity findFirmwareUploadToken(String id) {
+        if (firmwareUploadTokens == null) {
+            return null;
+        }
+
+        for (ProductFirmwareUploadTokenEntity entity : firmwareUploadTokens) {
+            if (Objects.equals(entity.id, id)) {
+                return entity;
+            }
+        }
+
+        return null;
+    }
+
+    public ProductFirmwareUploadTokenEntity findFirmwareUploadTokenByToken(String token) {
+        if (firmwareUploadTokens == null || token == null) {
+            return null;
+        }
+
+        for (ProductFirmwareUploadTokenEntity entity : firmwareUploadTokens) {
+            if (Objects.equals(entity.token, token)) {
+                return entity;
+            }
+        }
+
+        return null;
+    }
+
+    /** 移除指定上传 Token（仅改内存；持久化由调用方经 repository 完成）。 */
+    public void deleteFirmwareUploadToken(String id) {
+        ProductFirmwareUploadTokenEntity found = findFirmwareUploadToken(id);
+        if (found == null) {
+            throw new IllegalArgumentException("product firmware upload token not found");
+        }
+
+        firmwareUploadTokens.removeIf(entity -> Objects.equals(entity.id, id));
+    }
+
+    /** 级联移除绑定到指定固件组的全部上传 Token（仅改内存）。 */
+    public void deleteFirmwareUploadTokens(String firmwareName) {
+        if (firmwareUploadTokens == null) {
+            return;
+        }
+
+        firmwareUploadTokens.removeIf(entity -> Objects.equals(entity.firmwareName, firmwareName));
     }
 }
