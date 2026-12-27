@@ -154,6 +154,11 @@ public class ProductFirmwareUploadTokenService {
      */
     public UploadResult upload(String tokenValue, String originalFilename, InputStream inputStream,
                                String versionName, String memo, int minUpgradeVersionCode) throws FirmwareUploadException {
+        return upload(tokenValue, originalFilename, inputStream, versionName, memo, null, minUpgradeVersionCode);
+    }
+
+    public UploadResult upload(String tokenValue, String originalFilename, InputStream inputStream,
+                               String versionName, String memo, String releaseNote, int minUpgradeVersionCode) throws FirmwareUploadException {
         // ① Token 校验：不存在 / 已过期均 401
         if (tokenValue == null || tokenValue.isBlank()) {
             throw new FirmwareUploadException(401, "upload token is empty");
@@ -208,11 +213,11 @@ public class ProductFirmwareUploadTokenService {
                 .updater(new Updater().id(creator.id()).name(creator.name()).timestamp(creator.timestamp()));
 
         // ⑥ 实例与 Token lastUsedTime 合并为一次 repository.update
-        firmwareService.addInstance(product, token.firmwareName, instance, uploaded.sha256());
+        firmwareService.addInstance(product, token.firmwareName, instance, uploaded.sha256(), releaseNote);
         token.lastUsedTime = new Date();
         repository.update(product);
 
-        return new UploadResult(organizationId, creator.id(), instance, uploaded.sha256());
+        return new UploadResult(organizationId, creator.id(), instance, uploaded.sha256(), releaseNote);
     }
 
     // 先把 part 落临时文件同时算 size/md5/sha256，再经 service-storage 换 SAS 上传地址并 PUT；
@@ -298,7 +303,7 @@ public class ProductFirmwareUploadTokenService {
                 .sign();
     }
 
-    public record UploadResult(String organizationId, String creatorId, ProductFirmwareInstance instance, String sha256) {
+    public record UploadResult(String organizationId, String creatorId, ProductFirmwareInstance instance, String sha256, String releaseNote) {
     }
 
     record Uploaded(String url, long size, String md5, String sha256) {

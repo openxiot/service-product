@@ -186,6 +186,7 @@ public class ProductFirmwareResource extends AbstractResource {
                         .put("md5", latest.md5())
                         .put("sha256", latest.sha256())
                         .put("memo", latest.memo())
+                        .put("releaseNote", latest.releaseNote())
                         .put("minUpgradeVersionCode", latest.minUpgradeVersionCode());
             }
 
@@ -211,6 +212,7 @@ public class ProductFirmwareResource extends AbstractResource {
             String name = requireName(item.getString("name"));
             ProductFirmwareInstance instance = decodeInstance(item);
             String sha256 = decodeSha256(item);
+            String releaseNote = decodeSimpleReleaseNote(item);
 
             var product = service.findProduct(productId);
 
@@ -220,9 +222,9 @@ public class ProductFirmwareResource extends AbstractResource {
             instance.creator(creator);
             instance.updater(new Updater().id(creator.id()).name(creator.name()).timestamp(creator.timestamp()));
 
-            instance = service.addInstance(productId, name, instance, sha256);
+            instance = service.addInstance(productId, name, instance, sha256, releaseNote);
 
-            JsonObject encoded = encodeInstance(instance, sha256);
+            JsonObject encoded = encodeInstance(instance, sha256, releaseNote);
             historyRepository.addDeveloper(product.basic.organization, getAccountId(), "ADD", "ProductFirmwareInstance", encoded.toString());
 
             return OxResponse.ok(encoded);
@@ -274,6 +276,7 @@ public class ProductFirmwareResource extends AbstractResource {
             String name = requireName(item.getString("name"));
             ProductFirmwareInstance instance = decodeInstance(item);
             String sha256 = decodeSha256(item);
+            String releaseNote = decodeSimpleReleaseNote(item);
 
             var product = service.findProduct(productId);
 
@@ -281,9 +284,9 @@ public class ProductFirmwareResource extends AbstractResource {
 
             instance.updater(getUpdater(product.basic.organization));
 
-            service.updateInstance(productId, name, instance, sha256);
+            service.updateInstance(productId, name, instance, sha256, releaseNote);
 
-            historyRepository.addDeveloper(product.basic.organization, getAccountId(), "UPDATE", "ProductFirmwareInstance", encodeInstance(instance, sha256).toString());
+            historyRepository.addDeveloper(product.basic.organization, getAccountId(), "UPDATE", "ProductFirmwareInstance", encodeInstance(instance, sha256, releaseNote).toString());
 
             return OxResponse.ok();
         } catch (OxException | IllegalArgumentException e) {
@@ -408,7 +411,8 @@ public class ProductFirmwareResource extends AbstractResource {
             ProductFirmwareInstance instance = ProductFirmwareInstanceMapper.toInstance(entity);
             JsonObject encoded = ProductFirmwareInstanceCodec.encode(instance);
             if (entity.simple != null) {
-                putSimpleSha256(encoded, entity.simple.sha256);
+                putSimpleField(encoded, "sha256", entity.simple.sha256);
+                putSimpleField(encoded, "releaseNote", entity.simple.releaseNote);
             }
             array.add(encoded);
         }
@@ -416,27 +420,36 @@ public class ProductFirmwareResource extends AbstractResource {
         return array;
     }
 
-    private static JsonObject encodeInstance(ProductFirmwareInstance instance, String sha256) {
+    private static JsonObject encodeInstance(ProductFirmwareInstance instance, String sha256, String releaseNote) {
         JsonObject encoded = ProductFirmwareInstanceCodec.encode(instance);
-        putSimpleSha256(encoded, sha256);
+        putSimpleField(encoded, "sha256", sha256);
+        putSimpleField(encoded, "releaseNote", releaseNote);
         return encoded;
     }
 
-    private static void putSimpleSha256(JsonObject encoded, String sha256) {
+    private static void putSimpleField(JsonObject encoded, String field, String value) {
         JsonObject simple = encoded.getJsonObject("simple");
         if (simple != null) {
-            simple.put("sha256", sha256);
+            simple.put(field, value);
         }
     }
 
     private static String decodeSha256(JsonObject item) {
+        return decodeSimpleField(item, "sha256");
+    }
+
+    private static String decodeSimpleReleaseNote(JsonObject item) {
+        return decodeSimpleField(item, "releaseNote");
+    }
+
+    private static String decodeSimpleField(JsonObject item, String field) {
         JsonObject instance = item.getJsonObject("instance");
         if (instance == null) {
             return null;
         }
 
         JsonObject simple = instance.getJsonObject("simple");
-        return simple == null ? null : simple.getString("sha256");
+        return simple == null ? null : simple.getString(field);
     }
 
     private static int requireVersionCode(JsonObject version) {

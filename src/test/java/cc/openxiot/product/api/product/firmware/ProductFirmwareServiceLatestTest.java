@@ -46,6 +46,7 @@ class ProductFirmwareServiceLatestTest {
         assertEquals("md5-0.2.0", latest.md5());
         assertEquals("sha256-0.2.0", latest.sha256());
         assertEquals("memo-0.2.0", latest.memo());
+        assertEquals("release-0.2.0", latest.releaseNote());
     }
 
     @Test
@@ -215,6 +216,7 @@ class ProductFirmwareServiceLatestTest {
         instance.type = type;
         instance.simple = new ProductFirmwareSimpleEntity();
         instance.simple.memo = "memo-" + versionName;
+        instance.simple.releaseNote = "release-" + versionName;
         instance.simple.url = url;
         instance.simple.size = 2048L;
         instance.simple.md5 = "md5-" + versionName;

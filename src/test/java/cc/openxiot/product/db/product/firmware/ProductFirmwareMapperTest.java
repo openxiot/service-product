@@ -55,6 +55,7 @@ class ProductFirmwareMapperTest {
         entity.simple.size = 1024L;
         entity.simple.md5 = "abc123";
         entity.simple.sha256 = "def456";
+        entity.simple.releaseNote = "release-note";
         entity.creator = person("creator-1", "Alice");
         entity.updater = person("updater-1", "Bob");
         return entity;
@@ -141,6 +142,15 @@ class ProductFirmwareMapperTest {
 
         assertEquals("abc123", mapped.simple.md5);
         assertEquals("def456", mapped.simple.sha256);
+        assertNull(mapped.simple.releaseNote);
+    }
+
+    @Test
+    void shouldMapInstanceToEntityWithReleaseNote() {
+        ProductFirmwareInstanceEntity mapped = ProductFirmwareInstanceMapper.toEntity(instance(3), "def456", "release-note");
+
+        assertEquals("def456", mapped.simple.sha256);
+        assertEquals("release-note", mapped.simple.releaseNote);
     }
 
     @Test

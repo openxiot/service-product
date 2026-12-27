@@ -195,6 +195,7 @@ public class ProductFirmwareUploadTokenResource extends AbstractResource {
         InputStream fileStream = null;
         String versionName = null;
         String memo = null;
+        String releaseNote = null;
         int minUpgradeVersionCode = 0;
 
         try {
@@ -216,6 +217,11 @@ public class ProductFirmwareUploadTokenResource extends AbstractResource {
                 memo = memoPart.getBodyAsString();
             }
 
+            InputPart releaseNotePart = firstPart(form, "releaseNote");
+            if (releaseNotePart != null) {
+                releaseNote = releaseNotePart.getBodyAsString();
+            }
+
             InputPart minUpgradePart = firstPart(form, "minUpgradeVersionCode");
             if (minUpgradePart != null) {
                 String value = minUpgradePart.getBodyAsString();
@@ -235,12 +241,13 @@ public class ProductFirmwareUploadTokenResource extends AbstractResource {
 
         try {
             ProductFirmwareUploadTokenService.UploadResult result = service.upload(
-                    uploadToken, fileName, fileStream, versionName, memo, minUpgradeVersionCode);
+                    uploadToken, fileName, fileStream, versionName, memo, releaseNote, minUpgradeVersionCode);
 
             JsonObject encoded = ProductFirmwareInstanceCodec.encode(result.instance());
             JsonObject encodedSimple = encoded.getJsonObject("simple");
             if (encodedSimple != null) {
                 encodedSimple.put("sha256", result.sha256());
+                encodedSimple.put("releaseNote", result.releaseNote());
             }
             historyRepository.addDeveloper(result.organizationId(), result.creatorId(), "ADD", "ProductFirmwareInstance",
                     encoded.toString());
@@ -253,6 +260,7 @@ public class ProductFirmwareUploadTokenResource extends AbstractResource {
                     .put("size", result.instance().simple().size())
                     .put("md5", result.instance().simple().md5())
                     .put("sha256", result.sha256())
+                    .put("releaseNote", result.releaseNote())
                     .put("lifecycle", result.instance().lifecycle().toString());
 
             return OxResponse.ok(data);

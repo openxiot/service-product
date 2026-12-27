@@ -10,6 +10,8 @@ public class ProductFirmwareSimpleEntity {
 
     public String memo;
 
+    public String releaseNote;
+
     public String url;
 
     public Long size;

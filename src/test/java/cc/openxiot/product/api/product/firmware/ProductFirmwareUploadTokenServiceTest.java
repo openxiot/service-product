@@ -275,6 +275,7 @@ class ProductFirmwareUploadTokenServiceTest {
         assertEquals(MD5, instance.simple().md5());
         assertEquals(SHA256, result.sha256());
         assertEquals("memo-1.0.3", instance.simple().memo());
+        assertEquals("release-1.0.3", result.releaseNote());
         assertEquals("dev-1", instance.creator().id());
         assertEquals("dev-1", instance.updater().id());
 
@@ -295,6 +296,7 @@ class ProductFirmwareUploadTokenServiceTest {
         ProductFirmwareEntity firmware = product.findFirmware("main");
         assertEquals(1, firmware.instances.size());
         assertEquals(SHA256, firmware.instances.get(0).simple.sha256);
+        assertEquals("release-1.0.3", firmware.instances.get(0).simple.releaseNote);
     }
 
     @Test
@@ -319,6 +321,17 @@ class ProductFirmwareUploadTokenServiceTest {
         assertTrue(product.findFirmware("main").instances.isEmpty());
         assertNull(token.lastUsedTime);
         assertEquals(1, repository.updates);
+    }
+
+    @Test
+    void uploadShouldAcceptNullReleaseNote() throws Exception {
+        ProductFirmwareUploadTokenEntity token = createToken(null);
+
+        ProductFirmwareUploadTokenService.UploadResult result = service.upload(
+                token.token, "fw.bin", new ByteArrayInputStream(new byte[]{1, 2, 3}), "1.0.0", "memo-1.0.0", null, 0);
+
+        assertNull(result.releaseNote());
+        assertNull(product.findFirmware("main").instances.get(0).simple.releaseNote);
     }
 
     @Test
@@ -416,7 +429,7 @@ class ProductFirmwareUploadTokenServiceTest {
     }
 
     private ProductFirmwareUploadTokenService.UploadResult upload(String token, String filename, String versionName) throws FirmwareUploadException {
-        return service.upload(token, filename, new ByteArrayInputStream(new byte[]{1, 2, 3}), versionName, "memo-" + versionName, 0);
+        return service.upload(token, filename, new ByteArrayInputStream(new byte[]{1, 2, 3}), versionName, "memo-" + versionName, "release-" + versionName, 0);
     }
 
     private String pid() {

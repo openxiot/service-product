@@ -9,10 +9,14 @@ import cn.geekcity.xiot.spec.version.GenericVersion;
 public class ProductFirmwareInstanceMapper {
 
     public static ProductFirmwareInstanceEntity toEntity(ProductFirmwareInstance instance) {
-        return toEntity(instance, null);
+        return toEntity(instance, null, null);
     }
 
     public static ProductFirmwareInstanceEntity toEntity(ProductFirmwareInstance instance, String sha256) {
+        return toEntity(instance, sha256, null);
+    }
+
+    public static ProductFirmwareInstanceEntity toEntity(ProductFirmwareInstance instance, String sha256, String releaseNote) {
         if (instance == null) {
             return null;
         }
@@ -22,7 +26,7 @@ public class ProductFirmwareInstanceMapper {
         entity.version = new ProductFirmwareVersion(instance.version().name(), instance.version().code());
         entity.minUpgradeVersionCode = instance.minUpgradeVersionCode();
         entity.type = (instance.type() == null ? ProductFirmware.Type.SIMPLE : instance.type()).toString();
-        entity.simple = toSimple(instance.simple(), sha256);
+        entity.simple = toSimple(instance.simple(), sha256, releaseNote);
         entity.creator = PersonConvertor.of(instance.creator());
         entity.updater = PersonConvertor.of(instance.updater());
         return entity;
@@ -65,13 +69,14 @@ public class ProductFirmwareInstanceMapper {
         return ProductFirmware.Type.of(type);
     }
 
-    private static ProductFirmwareSimpleEntity toSimple(ProductFirmwareInstance.FirmwareSimple simple, String sha256) {
+    private static ProductFirmwareSimpleEntity toSimple(ProductFirmwareInstance.FirmwareSimple simple, String sha256, String releaseNote) {
         if (simple == null) {
             return null;
         }
 
         ProductFirmwareSimpleEntity entity = new ProductFirmwareSimpleEntity();
         entity.memo = simple.memo();
+        entity.releaseNote = releaseNote;
         entity.url = simple.url();
         entity.size = simple.size();
         entity.md5 = simple.md5();
