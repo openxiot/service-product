@@ -161,17 +161,19 @@ public class ProductFirmwareResource extends AbstractResource {
     @Operation(summary = "latest", description = "get latest released firmware version for device")
     public Response latest(
             @QueryParam("productId") String productId,
+            @QueryParam("name") String name,
             @QueryParam("currentVersion") String currentVersion
     ) {
-        logger.infov("latest, {0}/{1}", productId, currentVersion);
+        logger.infov("latest, {0}/{1}/{2}", productId, name, currentVersion);
 
         try {
             requireProductId(productId);
+            requireName(name);
             if (currentVersion == null || currentVersion.isBlank()) {
                 throw new IllegalArgumentException("currentVersion is empty");
             }
 
-            ProductFirmwareService.LatestFirmware latest = service.latest(productId, currentVersion);
+            ProductFirmwareService.LatestFirmware latest = service.latest(productId, name, currentVersion);
 
             JsonObject object = new JsonObject()
                     .put("hasUpdate", latest.hasUpdate());

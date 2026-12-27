@@ -201,45 +201,40 @@ public class ProductFirmwareService {
     }
 
     // ------------------------------------------------------------------
-    // 设备 OTA 查询（匿名）：按产品 + 当前版本名返回最新可升级的已发布版本
+    // 设备 OTA 查询（匿名）：按产品 + 固件名称 + 当前版本名返回最新可升级的已发布版本
     // ------------------------------------------------------------------
 
     /**
-     * 查询最新可升级版本：
+     * 查询指定固件组（{@code name}，一个产品可有多 MCU 固件组）的最新可升级版本：
      * <ul>
-     *   <li>只考虑 {@code lifecycle=released} 且 {@code type=simple} 的实例；</li>
-     *   <li>若 {@code currentVersion} 能匹配某个固件组下的版本名，以该固件组为范围，
-     *       并用匹配实例的 {@code version.code} 作为当前版本 code（多固件组/多芯片产品避免串组）；</li>
-     *   <li>若匹配不到当前版本，则在产品全部固件组中取 {@code version.code} 最大的已发布版本；</li>
+     *   <li>只考虑该固件组下 {@code lifecycle=released} 且 {@code type=simple} 的实例；</li>
+     *   <li>{@code currentVersion} 能匹配该固件组下版本名时，用匹配实例的 {@code version.code}
+     *       作为当前版本 code；</li>
+     *   <li>匹配不到当前版本时，在该固件组内取 {@code version.code} 最大的已发布版本；</li>
      *   <li>当前版本 code 已知时，还要求 {@code code > 当前 code} 且 {@code 当前 code >= minUpgradeVersionCode}；</li>
      *   <li>无可用升级时返回 {@code hasUpdate=0}，其余字段为空。</li>
      * </ul>
      */
-    public LatestFirmware latest(String productId, String currentVersion) {
+    public LatestFirmware latest(String productId, String name, String currentVersion) {
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("name is empty");
+        }
         if (currentVersion == null || currentVersion.isBlank()) {
             throw new IllegalArgumentException("currentVersion is empty");
         }
 
         ProductEntity product = findProduct(productId);
 
-        ProductFirmwareEntity currentGroup = findFirmwareByVersionName(product, currentVersion);
-        int currentCode = findVersionCode(currentGroup, currentVersion);
-        boolean knownCurrent = currentGroup != null && currentCode > 0;
-
-        List<ProductFirmwareEntity> groups;
-        if (currentGroup != null) {
-            groups = List.of(currentGroup);
-        } else if (product.firmwares == null) {
-            groups = List.of();
-        } else {
-            groups = product.firmwares;
+        ProductFirmwareEntity firmware = product.findFirmware(name);
+        if (firmware == null) {
+            throw new IllegalArgumentException("product firmware not found");
         }
 
+        int currentCode = findVersionCode(firmware, currentVersion);
+        boolean knownCurrent = currentCode > 0;
+
         ProductFirmwareInstanceEntity candidate = null;
-        for (ProductFirmwareEntity firmware : groups) {
-            if (firmware == null || firmware.instances == null) {
-                continue;
-            }
+        if (firmware.instances != null) {
             for (ProductFirmwareInstanceEntity instance : firmware.instances) {
                 if (!isReleasedSimple(instance)) {
                     continue;
@@ -277,34 +272,6 @@ public class ProductFirmwareService {
                 simple.sha256,
                 simple.memo,
                 candidate.minUpgradeVersionCode);
-    }
-
-    // 优先匹配“已发布 simple 实例”的版本名；没有时再退到任意同名版本，避免同名不同固件组时选错
-    private static ProductFirmwareEntity findFirmwareByVersionName(ProductEntity product, String versionName) {
-        if (product.firmwares == null) {
-            return null;
-        }
-
-        ProductFirmwareEntity fallback = null;
-        for (ProductFirmwareEntity firmware : product.firmwares) {
-            if (firmware == null || firmware.instances == null) {
-                continue;
-            }
-            for (ProductFirmwareInstanceEntity instance : firmware.instances) {
-                if (instance == null || instance.version == null
-                        || !Objects.equals(instance.version.name, versionName)) {
-                    continue;
-                }
-                if (isReleasedSimple(instance)) {
-                    return firmware;
-                }
-                if (fallback == null) {
-                    fallback = firmware;
-                }
-            }
-        }
-
-        return fallback;
     }
 
     private static int findVersionCode(ProductFirmwareEntity firmware, String versionName) {

@@ -36,7 +36,7 @@ class ProductFirmwareServiceLatestTest {
         addInstance(firmware, "0.2.0", 2, "released", "simple", 0, "https://example.com/2.bin");
         addInstance(firmware, "0.3.0", 3, "development", "simple", 0, "https://example.com/3.bin");
 
-        ProductFirmwareService.LatestFirmware latest = service.latest(pid(), "0.1.0");
+        ProductFirmwareService.LatestFirmware latest = service.latest(pid(), "main", "0.1.0");
 
         assertEquals(1, latest.hasUpdate());
         assertEquals("0.2.0", latest.newVersion());
@@ -54,7 +54,7 @@ class ProductFirmwareServiceLatestTest {
         addInstance(firmware, "0.1.0", 1, "released", "simple", 0, "https://example.com/1.bin");
         addInstance(firmware, "0.2.0", 2, "released", "simple", 0, "https://example.com/2.bin");
 
-        ProductFirmwareService.LatestFirmware latest = service.latest(pid(), "0.2.0");
+        ProductFirmwareService.LatestFirmware latest = service.latest(pid(), "main", "0.2.0");
 
         assertEquals(0, latest.hasUpdate());
         assertNull(latest.newVersion());
@@ -68,7 +68,7 @@ class ProductFirmwareServiceLatestTest {
         addInstance(firmware, "0.3.0", 3, "development", "simple", 0, "https://example.com/3.bin");
         addInstance(firmware, "0.4.0", 4, "released", "combination", 0, "https://example.com/4.bin");
 
-        ProductFirmwareService.LatestFirmware latest = service.latest(pid(), "0.1.0");
+        ProductFirmwareService.LatestFirmware latest = service.latest(pid(), "main", "0.1.0");
 
         assertEquals(0, latest.hasUpdate());
     }
@@ -80,7 +80,7 @@ class ProductFirmwareServiceLatestTest {
         addInstance(firmware, "0.2.0", 2, "released", "simple", 0, "https://example.com/2.bin");
         addInstance(firmware, "0.3.0", 3, "released", "simple", 2, "https://example.com/3.bin");
 
-        ProductFirmwareService.LatestFirmware latest = service.latest(pid(), "0.1.0");
+        ProductFirmwareService.LatestFirmware latest = service.latest(pid(), "main", "0.1.0");
 
         assertEquals(1, latest.hasUpdate());
         assertEquals("0.2.0", latest.newVersion());
@@ -94,7 +94,7 @@ class ProductFirmwareServiceLatestTest {
         addInstance(firmware, "0.2.0", 2, "released", "simple", 1, "https://example.com/2.bin");
         addInstance(firmware, "0.3.0", 3, "released", "simple", 2, "https://example.com/3.bin");
 
-        ProductFirmwareService.LatestFirmware latest = service.latest(pid(), "0.2.0");
+        ProductFirmwareService.LatestFirmware latest = service.latest(pid(), "main", "0.2.0");
 
         assertEquals(1, latest.hasUpdate());
         assertEquals("0.3.0", latest.newVersion());
@@ -102,7 +102,7 @@ class ProductFirmwareServiceLatestTest {
     }
 
     @Test
-    void latestShouldStayInFirmwareGroupMatchingCurrentVersion() {
+    void latestShouldOnlySearchNamedFirmwareGroup() {
         ProductFirmwareEntity main = addFirmware("main");
         addInstance(main, "0.1.0", 1, "released", "simple", 0, "https://example.com/main-1.bin");
         addInstance(main, "0.2.0", 2, "released", "simple", 0, "https://example.com/main-2.bin");
@@ -111,7 +111,29 @@ class ProductFirmwareServiceLatestTest {
         addInstance(aux, "0.1.0", 1, "released", "simple", 0, "https://example.com/aux-1.bin");
         addInstance(aux, "9.0.0", 9, "released", "simple", 0, "https://example.com/aux-9.bin");
 
-        ProductFirmwareService.LatestFirmware latest = service.latest(pid(), "0.1.0");
+        ProductFirmwareService.LatestFirmware latest = service.latest(pid(), "main", "0.1.0");
+
+        assertEquals(1, latest.hasUpdate());
+        assertEquals("0.2.0", latest.newVersion());
+        assertEquals("https://example.com/main-2.bin", latest.url());
+
+        ProductFirmwareService.LatestFirmware auxLatest = service.latest(pid(), "aux", "0.1.0");
+
+        assertEquals(1, auxLatest.hasUpdate());
+        assertEquals("9.0.0", auxLatest.newVersion());
+        assertEquals("https://example.com/aux-9.bin", auxLatest.url());
+    }
+
+    @Test
+    void latestShouldFallbackWithinNamedFirmwareGroupWhenCurrentVersionUnknown() {
+        ProductFirmwareEntity main = addFirmware("main");
+        addInstance(main, "0.1.0", 1, "released", "simple", 0, "https://example.com/main-1.bin");
+        addInstance(main, "0.2.0", 2, "released", "simple", 0, "https://example.com/main-2.bin");
+
+        ProductFirmwareEntity aux = addFirmware("aux");
+        addInstance(aux, "9.0.0", 9, "released", "simple", 0, "https://example.com/aux-9.bin");
+
+        ProductFirmwareService.LatestFirmware latest = service.latest(pid(), "main", "old-deleted");
 
         assertEquals(1, latest.hasUpdate());
         assertEquals("0.2.0", latest.newVersion());
@@ -124,7 +146,7 @@ class ProductFirmwareServiceLatestTest {
         addInstance(firmware, "0.1.0", 1, "released", "simple", 0, "https://example.com/1.bin");
         addInstance(firmware, "0.2.0", 2, "released", "simple", 0, "https://example.com/2.bin");
 
-        ProductFirmwareService.LatestFirmware latest = service.latest(pid(), "old-deleted");
+        ProductFirmwareService.LatestFirmware latest = service.latest(pid(), "main", "old-deleted");
 
         assertEquals(1, latest.hasUpdate());
         assertEquals("0.2.0", latest.newVersion());
@@ -135,22 +157,37 @@ class ProductFirmwareServiceLatestTest {
         ProductFirmwareEntity firmware = addFirmware("main");
         addInstance(firmware, "0.1.0", 1, "development", "simple", 0, "https://example.com/1.bin");
 
-        ProductFirmwareService.LatestFirmware latest = service.latest(pid(), "0.1.0");
+        ProductFirmwareService.LatestFirmware latest = service.latest(pid(), "main", "0.1.0");
 
         assertEquals(0, latest.hasUpdate());
     }
 
     @Test
+    void latestShouldRejectBlankName() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> service.latest(pid(), " ", "0.1.0"));
+        assertEquals("name is empty", e.getMessage());
+    }
+
+    @Test
+    void latestShouldRejectUnknownFirmware() {
+        addFirmware("main");
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> service.latest(pid(), "aux", "0.1.0"));
+        assertEquals("product firmware not found", e.getMessage());
+    }
+
+    @Test
     void latestShouldRejectBlankCurrentVersion() {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
-                () -> service.latest(pid(), " "));
+                () -> service.latest(pid(), "main", " "));
         assertEquals("currentVersion is empty", e.getMessage());
     }
 
     @Test
     void latestShouldRejectUnknownProduct() {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
-                () -> service.latest(new ObjectId().toHexString(), "0.1.0"));
+                () -> service.latest(new ObjectId().toHexString(), "main", "0.1.0"));
         assertEquals("product not found", e.getMessage());
     }
 
