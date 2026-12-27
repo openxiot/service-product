@@ -237,8 +237,13 @@ public class ProductFirmwareUploadTokenResource extends AbstractResource {
             ProductFirmwareUploadTokenService.UploadResult result = service.upload(
                     uploadToken, fileName, fileStream, versionName, memo, minUpgradeVersionCode);
 
+            JsonObject encoded = ProductFirmwareInstanceCodec.encode(result.instance());
+            JsonObject encodedSimple = encoded.getJsonObject("simple");
+            if (encodedSimple != null) {
+                encodedSimple.put("sha256", result.sha256());
+            }
             historyRepository.addDeveloper(result.organizationId(), result.creatorId(), "ADD", "ProductFirmwareInstance",
-                    ProductFirmwareInstanceCodec.encode(result.instance()).toString());
+                    encoded.toString());
 
             JsonObject data = new JsonObject()
                     .put("version", new JsonObject()
@@ -247,6 +252,7 @@ public class ProductFirmwareUploadTokenResource extends AbstractResource {
                     .put("url", result.instance().simple().url())
                     .put("size", result.instance().simple().size())
                     .put("md5", result.instance().simple().md5())
+                    .put("sha256", result.sha256())
                     .put("lifecycle", result.instance().lifecycle().toString());
 
             return OxResponse.ok(data);

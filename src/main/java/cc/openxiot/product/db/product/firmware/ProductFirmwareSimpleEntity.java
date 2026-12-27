@@ -15,4 +15,6 @@ public class ProductFirmwareSimpleEntity {
     public Long size;
 
     public String md5;
+
+    public String sha256;
 }

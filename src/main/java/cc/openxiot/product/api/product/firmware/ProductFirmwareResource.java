@@ -5,6 +5,8 @@ import cc.openxiot.common.exception.OxException;
 import cc.openxiot.common.resource.AbstractResource;
 import cc.openxiot.common.response.OxResponse;
 import cc.openxiot.common.role.OxRole;
+import cc.openxiot.product.db.product.firmware.ProductFirmwareInstanceEntity;
+import cc.openxiot.product.db.product.firmware.ProductFirmwareInstanceMapper;
 import cn.geekcity.xiot.spec.by.Creator;
 import cn.geekcity.xiot.spec.by.Updater;
 import cn.geekcity.xiot.spec.codec.vertx.product.firmware.ProductFirmwareCodec;
@@ -180,6 +182,7 @@ public class ProductFirmwareResource extends AbstractResource {
                         .put("url", latest.url())
                         .put("size", latest.size())
                         .put("md5", latest.md5())
+                        .put("sha256", latest.sha256())
                         .put("memo", latest.memo())
                         .put("minUpgradeVersionCode", latest.minUpgradeVersionCode());
             }
@@ -205,6 +208,7 @@ public class ProductFirmwareResource extends AbstractResource {
             String productId = requireProductId(item);
             String name = requireName(item.getString("name"));
             ProductFirmwareInstance instance = decodeInstance(item);
+            String sha256 = decodeSha256(item);
 
             var product = service.findProduct(productId);
 
@@ -214,11 +218,12 @@ public class ProductFirmwareResource extends AbstractResource {
             instance.creator(creator);
             instance.updater(new Updater().id(creator.id()).name(creator.name()).timestamp(creator.timestamp()));
 
-            instance = service.addInstance(productId, name, instance);
+            instance = service.addInstance(productId, name, instance, sha256);
 
-            historyRepository.addDeveloper(product.basic.organization, getAccountId(), "ADD", "ProductFirmwareInstance", ProductFirmwareInstanceCodec.encode(instance).toString());
+            JsonObject encoded = encodeInstance(instance, sha256);
+            historyRepository.addDeveloper(product.basic.organization, getAccountId(), "ADD", "ProductFirmwareInstance", encoded.toString());
 
-            return OxResponse.ok(ProductFirmwareInstanceCodec.encode(instance));
+            return OxResponse.ok(encoded);
         } catch (OxException | IllegalArgumentException e) {
             return OxResponse.error(e);
         }
@@ -266,6 +271,7 @@ public class ProductFirmwareResource extends AbstractResource {
             String productId = requireProductId(item);
             String name = requireName(item.getString("name"));
             ProductFirmwareInstance instance = decodeInstance(item);
+            String sha256 = decodeSha256(item);
 
             var product = service.findProduct(productId);
 
@@ -273,9 +279,9 @@ public class ProductFirmwareResource extends AbstractResource {
 
             instance.updater(getUpdater(product.basic.organization));
 
-            service.updateInstance(productId, name, instance);
+            service.updateInstance(productId, name, instance, sha256);
 
-            historyRepository.addDeveloper(product.basic.organization, getAccountId(), "UPDATE", "ProductFirmwareInstance", ProductFirmwareInstanceCodec.encode(instance).toString());
+            historyRepository.addDeveloper(product.basic.organization, getAccountId(), "UPDATE", "ProductFirmwareInstance", encodeInstance(instance, sha256).toString());
 
             return OxResponse.ok();
         } catch (OxException | IllegalArgumentException e) {
@@ -296,11 +302,11 @@ public class ProductFirmwareResource extends AbstractResource {
             requireProductId(productId);
             name = requireName(name);
 
-            List<ProductFirmwareInstance> instances = service.listInstances(productId, name);
+            List<ProductFirmwareInstanceEntity> instances = service.listInstanceEntities(productId, name);
 
             // 前端按 响应.data[firmwareName] 取列表，所以 key 用固件名
             JsonObject object = new JsonObject()
-                    .put(name, encodeInstances(instances));
+                    .put(name, encodeInstanceEntities(instances));
 
             return OxResponse.ok(object);
         } catch (IllegalArgumentException e) {
@@ -393,14 +399,42 @@ public class ProductFirmwareResource extends AbstractResource {
         return array;
     }
 
-    private static JsonArray encodeInstances(List<ProductFirmwareInstance> instances) {
+    private static JsonArray encodeInstanceEntities(List<ProductFirmwareInstanceEntity> entities) {
         JsonArray array = new JsonArray();
 
-        for (ProductFirmwareInstance instance : instances) {
-            array.add(ProductFirmwareInstanceCodec.encode(instance));
+        for (ProductFirmwareInstanceEntity entity : entities) {
+            ProductFirmwareInstance instance = ProductFirmwareInstanceMapper.toInstance(entity);
+            JsonObject encoded = ProductFirmwareInstanceCodec.encode(instance);
+            if (entity.simple != null) {
+                putSimpleSha256(encoded, entity.simple.sha256);
+            }
+            array.add(encoded);
         }
 
         return array;
+    }
+
+    private static JsonObject encodeInstance(ProductFirmwareInstance instance, String sha256) {
+        JsonObject encoded = ProductFirmwareInstanceCodec.encode(instance);
+        putSimpleSha256(encoded, sha256);
+        return encoded;
+    }
+
+    private static void putSimpleSha256(JsonObject encoded, String sha256) {
+        JsonObject simple = encoded.getJsonObject("simple");
+        if (simple != null) {
+            simple.put("sha256", sha256);
+        }
+    }
+
+    private static String decodeSha256(JsonObject item) {
+        JsonObject instance = item.getJsonObject("instance");
+        if (instance == null) {
+            return null;
+        }
+
+        JsonObject simple = instance.getJsonObject("simple");
+        return simple == null ? null : simple.getString("sha256");
     }
 
     private static int requireVersionCode(JsonObject version) {

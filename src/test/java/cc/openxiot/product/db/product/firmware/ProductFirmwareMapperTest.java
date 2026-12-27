@@ -54,6 +54,7 @@ class ProductFirmwareMapperTest {
         entity.simple.url = "https://cdn/fw.bin";
         entity.simple.size = 1024L;
         entity.simple.md5 = "abc123";
+        entity.simple.sha256 = "def456";
         entity.creator = person("creator-1", "Alice");
         entity.updater = person("updater-1", "Bob");
         return entity;
@@ -132,6 +133,14 @@ class ProductFirmwareMapperTest {
         assertEquals("https://cdn/fw.bin", mapped.simple.url);
         assertEquals(1024L, mapped.simple.size);
         assertEquals("abc123", mapped.simple.md5);
+    }
+
+    @Test
+    void shouldMapInstanceToEntityWithSha256() {
+        ProductFirmwareInstanceEntity mapped = ProductFirmwareInstanceMapper.toEntity(instance(3), "def456");
+
+        assertEquals("abc123", mapped.simple.md5);
+        assertEquals("def456", mapped.simple.sha256);
     }
 
     @Test

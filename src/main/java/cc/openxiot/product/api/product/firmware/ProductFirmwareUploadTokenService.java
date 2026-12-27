@@ -188,7 +188,7 @@ public class ProductFirmwareUploadTokenService {
             throw new FirmwareUploadException(409, "product firmware instance already exist");
         }
 
-        // ④ 走 service-storage 上传（与前端手动上传同一路径，边读边算 size 与 md5）
+        // ④ 走 service-storage 上传（与前端手动上传同一路径，边读边算 size、md5 与 sha256）
         String organizationId = product.basic.organization;
         Uploaded uploaded = uploadToStorage(organizationId, originalFilename, inputStream);
 
@@ -208,33 +208,36 @@ public class ProductFirmwareUploadTokenService {
                 .updater(new Updater().id(creator.id()).name(creator.name()).timestamp(creator.timestamp()));
 
         // ⑥ 实例与 Token lastUsedTime 合并为一次 repository.update
-        firmwareService.addInstance(product, token.firmwareName, instance);
+        firmwareService.addInstance(product, token.firmwareName, instance, uploaded.sha256());
         token.lastUsedTime = new Date();
         repository.update(product);
 
-        return new UploadResult(organizationId, creator.id(), instance);
+        return new UploadResult(organizationId, creator.id(), instance, uploaded.sha256());
     }
 
-    // 先把 part 落临时文件同时算 size/md5，再经 service-storage 换 SAS 上传地址并 PUT；
+    // 先把 part 落临时文件同时算 size/md5/sha256，再经 service-storage 换 SAS 上传地址并 PUT；
     // 测试里可覆写此方法绕开真实存储
     protected Uploaded uploadToStorage(String organizationId, String originalFilename, InputStream inputStream) throws FirmwareUploadException {
         Path temp = null;
         try {
             temp = Files.createTempFile("firmware-", ".bin");
-            MessageDigest digest = MessageDigest.getInstance("MD5");
+            MessageDigest md5Digest = MessageDigest.getInstance("MD5");
+            MessageDigest sha256Digest = MessageDigest.getInstance("SHA-256");
             try (InputStream in = inputStream;
-                 DigestInputStream digestIn = new DigestInputStream(in, digest);
+                 DigestInputStream md5In = new DigestInputStream(in, md5Digest);
+                 DigestInputStream sha256In = new DigestInputStream(md5In, sha256Digest);
                  OutputStream out = Files.newOutputStream(temp)) {
-                digestIn.transferTo(out);
+                sha256In.transferTo(out);
             }
 
             long size = Files.size(temp);
-            String md5 = HexFormat.of().formatHex(digest.digest());
+            String md5 = HexFormat.of().formatHex(md5Digest.digest());
+            String sha256 = HexFormat.of().formatHex(sha256Digest.digest());
 
             StorageUploadResponse.Data uploadUrl = requestUploadUrl(organizationId, originalFilename);
             putToStorage(uploadUrl.upload, temp);
 
-            return new Uploaded(uploadUrl.download, size, md5);
+            return new Uploaded(uploadUrl.download, size, md5, sha256);
         } catch (FirmwareUploadException e) {
             throw e;
         } catch (Exception e) {
@@ -295,10 +298,10 @@ public class ProductFirmwareUploadTokenService {
                 .sign();
     }
 
-    public record UploadResult(String organizationId, String creatorId, ProductFirmwareInstance instance) {
+    public record UploadResult(String organizationId, String creatorId, ProductFirmwareInstance instance, String sha256) {
     }
 
-    record Uploaded(String url, long size, String md5) {
+    record Uploaded(String url, long size, String md5, String sha256) {
     }
 
     // ------------------------------------------------------------------

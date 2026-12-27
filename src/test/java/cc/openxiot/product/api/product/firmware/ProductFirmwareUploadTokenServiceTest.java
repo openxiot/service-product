@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class ProductFirmwareUploadTokenServiceTest {
 
     private static final String MD5 = "d41d8cd98f00b204e9800998ecf8427e";
+    private static final String SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
     private static final String STORAGE_URL = "https://storage.example.com/org-1/product/firmware/fw.bin";
 
     private FakeProductRepository repository;
@@ -272,6 +273,7 @@ class ProductFirmwareUploadTokenServiceTest {
         assertEquals(ProductFirmware.Type.SIMPLE, instance.type());
         assertEquals(2048L, instance.simple().size());
         assertEquals(MD5, instance.simple().md5());
+        assertEquals(SHA256, result.sha256());
         assertEquals("memo-1.0.3", instance.simple().memo());
         assertEquals("dev-1", instance.creator().id());
         assertEquals("dev-1", instance.updater().id());
@@ -292,6 +294,7 @@ class ProductFirmwareUploadTokenServiceTest {
 
         ProductFirmwareEntity firmware = product.findFirmware("main");
         assertEquals(1, firmware.instances.size());
+        assertEquals(SHA256, firmware.instances.get(0).simple.sha256);
     }
 
     @Test
@@ -494,7 +497,7 @@ class ProductFirmwareUploadTokenServiceTest {
                 throw new FirmwareUploadException(500, "upload firmware to storage failed");
             }
             uploads.add(organizationId + "/" + originalFilename);
-            return new Uploaded(STORAGE_URL, 2048L, MD5);
+            return new Uploaded(STORAGE_URL, 2048L, MD5, SHA256);
         }
     }
 

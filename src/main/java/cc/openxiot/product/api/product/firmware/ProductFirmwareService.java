@@ -85,9 +85,13 @@ public class ProductFirmwareService {
 
     /** 新增实例，version.code 未指定（前端约定传 0）时顺延为当前最大 code+1。返回带上最终 code 的实例。 */
     public ProductFirmwareInstance addInstance(String productId, String name, ProductFirmwareInstance instance) {
+        return addInstance(productId, name, instance, null);
+    }
+
+    public ProductFirmwareInstance addInstance(String productId, String name, ProductFirmwareInstance instance, String sha256) {
         ProductEntity product = findProduct(productId);
 
-        ProductFirmwareInstance result = addInstance(product, name, instance);
+        ProductFirmwareInstance result = addInstance(product, name, instance, sha256);
 
         repository.update(product);
 
@@ -99,6 +103,10 @@ public class ProductFirmwareService {
      * 便于与其他字段合并成一次更新）。返回带上最终 code 的实例。
      */
     public ProductFirmwareInstance addInstance(ProductEntity product, String name, ProductFirmwareInstance instance) {
+        return addInstance(product, name, instance, null);
+    }
+
+    public ProductFirmwareInstance addInstance(ProductEntity product, String name, ProductFirmwareInstance instance, String sha256) {
         ProductFirmwareEntity firmware = product.findFirmware(name);
         if (firmware == null) {
             throw new IllegalArgumentException("product firmware not found");
@@ -119,7 +127,7 @@ public class ProductFirmwareService {
             instance.lifecycle(Lifecycle.DEVELOPMENT);
         }
 
-        firmware.instances.add(ProductFirmwareInstanceMapper.toEntity(instance));
+        firmware.instances.add(ProductFirmwareInstanceMapper.toEntity(instance, sha256));
 
         return instance;
     }
@@ -132,6 +140,10 @@ public class ProductFirmwareService {
     }
 
     public void updateInstance(String productId, String name, ProductFirmwareInstance instance) {
+        updateInstance(productId, name, instance, null);
+    }
+
+    public void updateInstance(String productId, String name, ProductFirmwareInstance instance, String sha256) {
         ProductEntity product = findProduct(productId);
 
         int code = instance.version() == null ? 0 : instance.version().code();
@@ -146,7 +158,7 @@ public class ProductFirmwareService {
 
         product.checkFirmwareInstanceEditable(entity);
 
-        ProductFirmwareInstanceEntity fresh = ProductFirmwareInstanceMapper.toEntity(instance);
+        ProductFirmwareInstanceEntity fresh = ProductFirmwareInstanceMapper.toEntity(instance, sha256);
         entity.minUpgradeVersionCode = fresh.minUpgradeVersionCode;
         entity.type = fresh.type;
         entity.simple = fresh.simple;
@@ -164,6 +176,21 @@ public class ProductFirmwareService {
         }
 
         return toInstances(firmware.instances);
+    }
+
+    public List<ProductFirmwareInstanceEntity> listInstanceEntities(String productId, String name) {
+        ProductEntity product = findProduct(productId);
+
+        ProductFirmwareEntity firmware = product.findFirmware(name);
+        if (firmware == null) {
+            throw new IllegalArgumentException("product firmware not found");
+        }
+
+        if (firmware.instances == null) {
+            return List.of();
+        }
+
+        return firmware.instances;
     }
 
     public void updateInstanceLifecycle(String productId, String name, int versionCode, Lifecycle lifecycle, Updater updater) {
@@ -247,6 +274,7 @@ public class ProductFirmwareService {
                 simple.url,
                 simple.size,
                 simple.md5,
+                simple.sha256,
                 simple.memo,
                 candidate.minUpgradeVersionCode);
     }
@@ -314,11 +342,12 @@ public class ProductFirmwareService {
             String url,
             Long size,
             String md5,
+            String sha256,
             String memo,
             int minUpgradeVersionCode) {
 
         public static LatestFirmware none() {
-            return new LatestFirmware(0, null, 0, null, null, null, null, 0);
+            return new LatestFirmware(0, null, 0, null, null, null, null, null, 0);
         }
     }
 

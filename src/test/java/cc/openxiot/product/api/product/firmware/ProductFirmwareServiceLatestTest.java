@@ -44,6 +44,7 @@ class ProductFirmwareServiceLatestTest {
         assertEquals("https://example.com/2.bin", latest.url());
         assertEquals(2048L, latest.size());
         assertEquals("md5-0.2.0", latest.md5());
+        assertEquals("sha256-0.2.0", latest.sha256());
         assertEquals("memo-0.2.0", latest.memo());
     }
 
@@ -180,6 +181,7 @@ class ProductFirmwareServiceLatestTest {
         instance.simple.url = url;
         instance.simple.size = 2048L;
         instance.simple.md5 = "md5-" + versionName;
+        instance.simple.sha256 = "sha256-" + versionName;
         firmware.instances.add(instance);
     }
 

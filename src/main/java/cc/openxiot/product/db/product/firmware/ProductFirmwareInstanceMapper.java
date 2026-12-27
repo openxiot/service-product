@@ -9,6 +9,10 @@ import cn.geekcity.xiot.spec.version.GenericVersion;
 public class ProductFirmwareInstanceMapper {
 
     public static ProductFirmwareInstanceEntity toEntity(ProductFirmwareInstance instance) {
+        return toEntity(instance, null);
+    }
+
+    public static ProductFirmwareInstanceEntity toEntity(ProductFirmwareInstance instance, String sha256) {
         if (instance == null) {
             return null;
         }
@@ -18,7 +22,7 @@ public class ProductFirmwareInstanceMapper {
         entity.version = new ProductFirmwareVersion(instance.version().name(), instance.version().code());
         entity.minUpgradeVersionCode = instance.minUpgradeVersionCode();
         entity.type = (instance.type() == null ? ProductFirmware.Type.SIMPLE : instance.type()).toString();
-        entity.simple = toSimple(instance.simple());
+        entity.simple = toSimple(instance.simple(), sha256);
         entity.creator = PersonConvertor.of(instance.creator());
         entity.updater = PersonConvertor.of(instance.updater());
         return entity;
@@ -61,7 +65,7 @@ public class ProductFirmwareInstanceMapper {
         return ProductFirmware.Type.of(type);
     }
 
-    private static ProductFirmwareSimpleEntity toSimple(ProductFirmwareInstance.FirmwareSimple simple) {
+    private static ProductFirmwareSimpleEntity toSimple(ProductFirmwareInstance.FirmwareSimple simple, String sha256) {
         if (simple == null) {
             return null;
         }
@@ -71,6 +75,7 @@ public class ProductFirmwareInstanceMapper {
         entity.url = simple.url();
         entity.size = simple.size();
         entity.md5 = simple.md5();
+        entity.sha256 = sha256;
         return entity;
     }
 
