@@ -43,11 +43,11 @@ public class ProductFirmwareResource extends AbstractResource {
     HistoryRepository historyRepository;
 
     // ------------------------------------------------------------------
-    // 固件
+    // 固件（固件名称/固件组）
     // ------------------------------------------------------------------
 
     @POST
-    @Path("/one")
+    @Path("/group/one")
     @RolesAllowed({OxRole.DEVELOPER, OxRole.OPERATOR, OxRole.ADMIN})
     @Operation(summary = "add", description = "add product firmware")
     public Response add(JsonObject item) {
@@ -78,8 +78,8 @@ public class ProductFirmwareResource extends AbstractResource {
     }
 
     @DELETE
-    // webapp 调用路径带尾部斜杠（/v1/product/firmware/one/），用可选斜杠兼容两种写法
-    @Path("/one{trailingSlash:/?}")
+    // webapp 调用路径带尾部斜杠（/v1/product/firmware/group/one/），用可选斜杠兼容两种写法
+    @Path("/group/one{trailingSlash:/?}")
     @RolesAllowed({OxRole.DEVELOPER, OxRole.OPERATOR, OxRole.ADMIN})
     public Response delete(
             @QueryParam("productId") String productId,
@@ -106,7 +106,7 @@ public class ProductFirmwareResource extends AbstractResource {
     }
 
     @PUT
-    @Path("/one")
+    @Path("/group/one")
     @RolesAllowed({OxRole.DEVELOPER, OxRole.OPERATOR, OxRole.ADMIN})
     public Response update(JsonObject item) {
         logger.infov("update, {0}", item);
@@ -134,7 +134,7 @@ public class ProductFirmwareResource extends AbstractResource {
     }
 
     @GET
-    @Path("/all")
+    @Path("/group/all")
     @Operation(summary = "getAll", description = "get product firmwares by productId")
     public Response getAll(
             @QueryParam("productId") String productId
@@ -153,12 +153,49 @@ public class ProductFirmwareResource extends AbstractResource {
         }
     }
 
+    // 设备 OTA 查询：匿名只读，不加 @RolesAllowed
+    @GET
+    @Path("/latest")
+    @Operation(summary = "latest", description = "get latest released firmware version for device")
+    public Response latest(
+            @QueryParam("productId") String productId,
+            @QueryParam("currentVersion") String currentVersion
+    ) {
+        logger.infov("latest, {0}/{1}", productId, currentVersion);
+
+        try {
+            requireProductId(productId);
+            if (currentVersion == null || currentVersion.isBlank()) {
+                throw new IllegalArgumentException("currentVersion is empty");
+            }
+
+            ProductFirmwareService.LatestFirmware latest = service.latest(productId, currentVersion);
+
+            JsonObject object = new JsonObject()
+                    .put("hasUpdate", latest.hasUpdate());
+
+            if (latest.hasUpdate() == 1) {
+                object.put("newVersion", latest.newVersion())
+                        .put("newVersionCode", latest.newVersionCode())
+                        .put("url", latest.url())
+                        .put("size", latest.size())
+                        .put("md5", latest.md5())
+                        .put("memo", latest.memo())
+                        .put("minUpgradeVersionCode", latest.minUpgradeVersionCode());
+            }
+
+            return OxResponse.ok(object);
+        } catch (IllegalArgumentException e) {
+            return OxResponse.error(e);
+        }
+    }
+
     // ------------------------------------------------------------------
-    // 固件实例
+    // 固件版本（固件组下的具体版本）
     // ------------------------------------------------------------------
 
     @POST
-    @Path("/instance/one")
+    @Path("/version/one")
     @RolesAllowed({OxRole.DEVELOPER, OxRole.OPERATOR, OxRole.ADMIN})
     @Operation(summary = "addInstance", description = "add product firmware instance")
     public Response addInstance(JsonObject item) {
@@ -188,7 +225,7 @@ public class ProductFirmwareResource extends AbstractResource {
     }
 
     @DELETE
-    @Path("/instance/one")
+    @Path("/version/one")
     @RolesAllowed({OxRole.DEVELOPER, OxRole.OPERATOR, OxRole.ADMIN})
     public Response deleteInstance(
             @QueryParam("productId") String productId,
@@ -220,7 +257,7 @@ public class ProductFirmwareResource extends AbstractResource {
     }
 
     @PUT
-    @Path("/instance/one")
+    @Path("/version/one")
     @RolesAllowed({OxRole.DEVELOPER, OxRole.OPERATOR, OxRole.ADMIN})
     public Response updateInstance(JsonObject item) {
         logger.infov("updateInstance, {0}", item);
@@ -247,7 +284,7 @@ public class ProductFirmwareResource extends AbstractResource {
     }
 
     @GET
-    @Path("/instance/all")
+    @Path("/version/all")
     @Operation(summary = "getAllInstances", description = "get product firmware instances by productId and firmware name")
     public Response getAllInstances(
             @QueryParam("productId") String productId,
@@ -272,7 +309,7 @@ public class ProductFirmwareResource extends AbstractResource {
     }
 
     @PUT
-    @Path("/instance/lifecycle/{lifecycle}")
+    @Path("/version/lifecycle/{lifecycle}")
     @RolesAllowed({OxRole.DEVELOPER, OxRole.OPERATOR, OxRole.ADMIN})
     public Response updateInstanceLifecycle(
             @PathParam("lifecycle") String lifecycle,
