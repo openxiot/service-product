@@ -8,17 +8,22 @@ import cc.openxiot.product.db.product.firmware.ProductFirmwareEntity;
 import cc.openxiot.product.db.product.firmware.ProductFirmwareUploadTokenEntity;
 import cn.geekcity.xiot.spec.product.firmware.ProductFirmware;
 import cn.geekcity.xiot.spec.product.firmware.ProductFirmwareInstance;
+import com.sun.net.httpserver.HttpServer;
 import org.bson.types.ObjectId;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Date;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -407,6 +412,44 @@ class ProductFirmwareUploadTokenServiceTest {
 
         assertEquals(500, e.status);
         assertEquals("upload firmware to storage failed: invalid response", e.getMessage());
+    }
+
+    @Test
+    void putToStorageShouldSendContentLengthForLargeFile() throws Exception {
+        byte[] body = new byte[1_200_000];
+        for (int i = 0; i < body.length; i++) {
+            body[i] = (byte) (i * 31);
+        }
+        Path file = Files.createTempFile("firmware-upload-test-", ".bin");
+        Files.write(file, body);
+
+        AtomicReference<String> contentLength = new AtomicReference<>();
+        AtomicReference<String> transferEncoding = new AtomicReference<>();
+        AtomicReference<String> blobType = new AtomicReference<>();
+        AtomicReference<byte[]> received = new AtomicReference<>();
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/upload", exchange -> {
+            contentLength.set(exchange.getRequestHeaders().getFirst("Content-Length"));
+            transferEncoding.set(exchange.getRequestHeaders().getFirst("Transfer-Encoding"));
+            blobType.set(exchange.getRequestHeaders().getFirst("x-ms-blob-type"));
+            received.set(exchange.getRequestBody().readAllBytes());
+            exchange.sendResponseHeaders(201, -1);
+            exchange.close();
+        });
+        server.start();
+
+        try {
+            String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/upload";
+            new ProductFirmwareUploadTokenService().putToStorage(url, file);
+
+            assertEquals(String.valueOf(body.length), contentLength.get());
+            assertNull(transferEncoding.get());
+            assertEquals("BlockBlob", blobType.get());
+            assertArrayEquals(body, received.get());
+        } finally {
+            server.stop(0);
+            Files.deleteIfExists(file);
+        }
     }
 
     @Test

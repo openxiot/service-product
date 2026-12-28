@@ -16,11 +16,6 @@ import cn.geekcity.xiot.spec.version.GenericVersion;
 import io.smallrye.jwt.build.Jwt;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.ws.rs.client.Client;
-import jakarta.ws.rs.client.ClientBuilder;
-import jakarta.ws.rs.client.Entity;
-import jakarta.ws.rs.core.MediaType;
-import jakarta.ws.rs.core.Response;
 import org.bson.types.ObjectId;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.jwt.Claims;
@@ -29,11 +24,16 @@ import org.eclipse.microprofile.rest.client.inject.RestClient;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Date;
@@ -276,18 +276,31 @@ public class ProductFirmwareUploadTokenService {
         return response.data;
     }
 
-    // 与前端手动上传一致：PUT 到 SAS 地址（写权限、15 分钟过期），BlockBlob + application/octet-stream
+    // 与前端手动上传一致：PUT 到 SAS 地址（写权限、15 分钟过期），BlockBlob + application/octet-stream。
+    // 必须带 Content-Length：Azure Blob Put Blob 不接受 Transfer-Encoding: chunked。
+    // 不要改回 JAX-RS Client + Entity.entity(File)：请求体超过 1 MB 时 RESTEasy 会落临时文件，
+    // DELETE_ON_CLOSE 导致拿不到文件长度，最终发出 chunked PUT 被 Azure 以 HTTP 400 拒绝。
     protected void putToStorage(String uploadUrl, Path file) throws FirmwareUploadException {
-        try (Client client = ClientBuilder.newClient()) {
-            try (Response response = client.target(uploadUrl)
-                    .request()
+        try (HttpClient client = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(Duration.ofSeconds(10))
+                .build()) {
+            HttpRequest request = HttpRequest.newBuilder(URI.create(uploadUrl))
+                    .timeout(Duration.ofMinutes(5))
                     .header("x-ms-blob-type", "BlockBlob")
-                    .put(Entity.entity(file.toFile(), MediaType.APPLICATION_OCTET_STREAM_TYPE))) {
-                int status = response.getStatus();
-                if (status != 200 && status != 201 && status != 204) {
-                    throw new FirmwareUploadException(500, "upload firmware to storage failed: HTTP " + status);
-                }
+                    .header("Content-Type", "application/octet-stream")
+                    .PUT(HttpRequest.BodyPublishers.ofFile(file))
+                    .build();
+            HttpResponse<Void> response = client.send(request, HttpResponse.BodyHandlers.discarding());
+            int status = response.statusCode();
+            if (status != 200 && status != 201 && status != 204) {
+                throw new FirmwareUploadException(500, "upload firmware to storage failed: HTTP " + status);
             }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new FirmwareUploadException(500, "upload firmware to storage failed: " + e.getMessage(), e);
+        } catch (IOException e) {
+            throw new FirmwareUploadException(500, "upload firmware to storage failed: " + e.getMessage(), e);
         }
     }
 
